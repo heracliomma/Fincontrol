@@ -32,7 +32,7 @@ option,dialog{background:var(--surface);color:var(--ink)}
 .tablewrap{scrollbar-color:var(--line) var(--bg)}
 @media(max-width:720px){aside{border-right:0;border-bottom:1px solid var(--line)}}
 .synthetic33 td{background:#2D2D35;font-weight:700;border-top:1px solid #A0A0B0}.synthetic33 td:first-child{border-left:3px solid #A0A0B0}
-</style></head><body><div class="layout"><aside><div class="brand">FinControl<small>Gestão financeira pessoal</small></div><nav id="nav"></nav><div class="foot">VERSÃO 3.3 · INÍCIO DEZ/2026<br>Planejamento • Extratos • FP&A</div></aside><main class="main"><header><div><div class="eyebrow" id="section">Visão gerencial</div><h1 id="heading">Visão geral</h1></div><div class="controls"><select id="year" aria-label="Ano"></select><select id="month" aria-label="Mês"></select><button class="primary" onclick="pick('bank')">＋ Importar extrato</button></div></header><div id="content"></div></main></div><dialog id="modal"></dialog><div id="toast" class="toast" hidden></div>
+</style></head><body><div class="layout"><aside><div class="brand">FinControl<small>Gestão financeira pessoal</small></div><nav id="nav"></nav><div class="foot">VERSÃO 3.4 · INÍCIO DEZ/2026<br>Planejamento • Extratos • FP&A</div></aside><main class="main"><header><div><div class="eyebrow" id="section">Visão gerencial</div><h1 id="heading">Visão geral</h1></div><div class="controls"><select id="year" aria-label="Ano"></select><select id="month" aria-label="Mês"></select><button class="primary" onclick="pick('bank')">＋ Importar extrato</button></div></header><div id="content"></div></main></div><dialog id="modal"></dialog><div id="toast" class="toast" hidden></div>
 <script>
 const SEED = null; // Sem lançamentos ou dados pessoais pré-carregados
 const STORE='fincontrol-clean-dec2026-v1', money=v=>((v||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}), cents=v=>Math.round(Number(v)*100), esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x])), today=()=>new Date().toLocaleDateString('sv-SE'), fmt=d=>d?d.split('-').reverse().join('/'):'—', months=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
@@ -242,6 +242,92 @@ budgetV2=function(){
 };
 const catalog33=catalog;
 catalog=function(){let cats=[...new Set([...state.catalog.income,...state.catalog.expense])];return panel('Plano de contas · hierarquia', '<p class="muted">Contas sintéticas são grupos de consolidação. Cadastre somente contas analíticas para uso nos lançamentos.</p>'+table(['Código e descrição','Tipo'],hierarchy33(cats).map(n=>'<tr'+(n.group?' class="synthetic33"':'')+'><td style="padding-left:'+(12+n.depth*18)+'px">'+esc(n.label)+'</td><td>'+(n.group?'Sintética':'Analítica')+'</td></tr>')))+catalog33()};
+
+
+/* FinControl 3.4: manutenção segura dos cadastros, sem mudança de esquema. */
+function catalogRefs34(x,k,v){
+ let refs=[];
+ const add=(o,f,label)=>{if(o&&o[f]===v)refs.push({o,f,label})};
+ if(k==='income'||k==='expense'){
+  for(let r of x.rows||[])add(r,'category','lançamentos');
+  for(let p of x.plans||[])add(p,'category','orçamento/forecast');
+  for(let r of x.rules||[])add(r,'category','regras');
+  for(let h of x.forecastHistory||[])for(let p of h.plans||[])add(p,'category','histórico de forecast');
+ }else if(k==='banks'){
+  for(let r of x.rows||[]){add(r,'bank','lançamentos');for(let p of r.payments||[])add(p,'bank','baixas')}
+  for(let p of x.plans||[])add(p,'bank','orçamento/forecast');
+  for(let p of x.bankOpenings||[])add(p,'bank','saldos iniciais');
+  for(let p of x.bankChecks||[])add(p,'bank','conferências');
+  for(let b of x.bankEntries||[]){add(b,'bank','extratos');add(b.transfer,'bank','transferências')}
+  for(let r of x.rules||[])add(r,'bank','regras');
+  for(let h of x.forecastHistory||[])for(let p of h.plans||[])add(p,'bank','histórico de forecast');
+ }else if(k==='clients'||k==='vendors'){
+  for(let r of x.rows||[])if(r.direction===(k==='clients'?'in':'out'))add(r,'party','lançamentos');
+ }else if(k==='methods')for(let r of x.rows||[])add(r,'method','lançamentos');
+ return refs;
+}
+function bankKeyRename34(key,oldName,newName){
+ const prefix='['+JSON.stringify(norm(oldName))+',';
+ if(typeof key!=='string'||!key.startsWith(prefix))throw Error('Identificador de extrato antigo incompatível. Nenhum dado foi alterado.');
+ return '['+JSON.stringify(norm(newName))+','+key.slice(prefix.length);
+}
+function changeCatalog34(x,k,i,newName){
+ const old=x.catalog[k]?.[i];
+ if(typeof old!=='string')throw Error('Cadastro não encontrado.');
+ const list=x.catalog[k],v=String(newName??'').trim();
+ if(!v||!norm(v)||v.length>180)throw Error('Informe um nome válido (até 180 caracteres).');
+ if(old===v)return 0;
+ if(list.some((n,j)=>j!==i&&norm(n)===norm(v)))throw Error('Já existe cadastro com esse nome.');
+ if(k==='income'||k==='expense'){
+  const code=accountCode33(old);
+  if(accountCode33(v)!==code||!v.slice(code.length).trim())throw Error('Mantenha o código da conta e altere somente a descrição.');
+ }
+ if(catalogRefs34(x,k,v).length)throw Error('O novo nome já possui registros vinculados. Não é permitido mesclar cadastros.');
+ const refs=catalogRefs34(x,k,old);
+ if(k==='banks'){
+  const keys=new Set();
+  for(let b of x.bankEntries||[]){
+   const key=b.bank===old?bankKeyRename34(b.key,old,v):b.key;
+   if(keys.has(key))throw Error('O novo nome geraria identificadores de extrato duplicados.');
+   keys.add(key);
+  }
+  for(let b of x.bankEntries||[])if(b.bank===old)b.key=bankKeyRename34(b.key,old,v);
+ }
+ for(let ref of refs)ref.o[ref.f]=v;
+ list[i]=v;
+ return refs.length;
+}
+function deleteCatalog34(x,k,i){
+ const old=x.catalog[k]?.[i];if(typeof old!=='string')throw Error('Cadastro não encontrado.');
+ let refs=catalogRefs34(x,k,old);
+ if(k==='banks')refs=refs.filter(r=>!(r.label==='saldos iniciais'&&r.o.amount===0));
+ if(refs.length){let groups={};for(let r of refs)groups[r.label]=(groups[r.label]||0)+1;throw Error('Exclusão bloqueada: '+Object.entries(groups).map(([k,n])=>n+' '+k).join(', ')+'. Preserve o histórico; você pode renomear o cadastro.')}
+ if(k==='banks')x.bankOpenings=(x.bankOpenings||[]).filter(p=>p.bank!==old);
+ x.catalog[k].splice(i,1);
+}
+const labels34={income:'Contas financeiras · receitas',expense:'Contas financeiras · despesas',banks:'Bancos',clients:'Clientes',vendors:'Fornecedores',methods:'Formas de pagamento / recebimento'};
+function catalogActions34(k,i){return '<button class="small" onclick="editCatalog34(\''+k+'\','+i+')">Editar</button> <button class="small danger" onclick="removeCatalog34(\''+k+'\','+i+')">Excluir</button>'}
+function editCatalog34(k,i){
+ if(syncBusy){toast('Sincronização em andamento.');return}
+ let old=state.catalog[k]?.[i];if(typeof old!=='string')return;
+ let n=catalogRefs34(state,k,old).length,account=k==='income'||k==='expense';
+ openModal('Editar cadastro · '+labels34[k],'<form id="catalogEdit34">'+field(account?'Código e descrição (mantenha o código)':'Nome','catalogName34',old,'text','required maxlength="180"')+'<p class="muted">'+n+' referências vinculadas. O nome será atualizado nos registros relacionados, sem alterar os valores. '+(k==='banks'?'Use o novo nome nas próximas importações.':'')+'</p><div class="bottom"><button type="button" onclick="el(\'modal\').close()">Cancelar</button><button class="primary">Salvar alteração</button></div></form>');
+ el('catalogEdit34').onsubmit=e=>{e.preventDefault();if(syncBusy){toast('Sincronização em andamento.');return}try{if(state.catalog[k]?.[i]!==old)throw Error('Cadastro alterado; abra novamente.');let v=new FormData(e.target).get('catalogName34').trim();if(v===old){el('modal').close();return}let next=structuredClone(state);changeCatalog34(next,k,i,v);if(!validData(next))throw Error('A alteração tornaria a base inconsistente. Nenhum dado foi alterado.');if(!confirm('Renomear '+old+' para '+v+' em todos os registros vinculados?'))return;state=next;if(k==='banks'&&bankView===old)bankView=v;el('modal').close();commit('Cadastro renomeado: '+old+' → '+v,k)}catch(e){toast(e.message)}};
+}
+function removeCatalog34(k,i){
+ if(syncBusy){toast('Sincronização em andamento.');return}
+ let old=state.catalog[k]?.[i];if(typeof old!=='string')return;
+ try{let next=structuredClone(state);deleteCatalog34(next,k,i);if(!validData(next))throw Error('A exclusão tornaria a base inconsistente. Nenhum dado foi alterado.');if(!confirm('Excluir somente o cadastro '+old+'? Nenhum lançamento financeiro será removido.'))return;state=next;if(k==='banks'&&bankView===old)bankView='*';commit('Cadastro excluído: '+old,k)}catch(e){toast(e.message)}
+}
+function catalogAddForm34(k){return '<form class="controls" onsubmit="addCatalog34(event,\''+k+'\')"><input name="value" placeholder="'+(k==='income'?'Ex.: 1.8 Outra receita':k==='expense'?'Ex.: 2.6.5 Nova despesa':'Novo cadastro')+'" maxlength="180" required style="flex:1"><button class="primary">Adicionar</button></form>'}
+function addCatalog34(e,k){e.preventDefault();if(syncBusy){toast('Sincronização em andamento.');return}let v=new FormData(e.target).get('value').trim();try{if(!v||!norm(v)||v.length>180)throw Error('Informe um nome válido.');if(state.catalog[k].some(n=>norm(n)===norm(v)))throw Error('Cadastro já existente.');if(k==='income'||k==='expense'){let code=accountCode33(v),valid=k==='income'?/^1(?:\.\d+)+$/:/^2(?:\.\d+){2,}$/;if(!valid.test(code)||!v.slice(code.length).trim())throw Error('Informe o código analítico e a descrição.');if(SYNTH33[code]||[...state.catalog.income,...state.catalog.expense].some(n=>accountCode33(n)===code||accountCode33(n).startsWith(code+'.')||code.startsWith(accountCode33(n)+'.')))throw Error('Código já utilizado ou reservado a um grupo sintético.')}state.catalog[k].push(v);commit('Cadastro: '+k,v)}catch(e){toast(e.message)}}
+const bankCatalog33=bankCatalogPanel;
+bankCatalogPanel=function(){return bankCatalog33().replace(/(<button class="small" onclick="bankCheck\((\d+)\)">Conferir saldo<\/button>)/g,(_m,btn,i)=>btn+' '+catalogActions34('banks',Number(i)))};
+catalog=function(){
+ let cats=[...new Set([...state.catalog.income,...state.catalog.expense])];
+ let hierarchy=panel('Plano de contas · hierarquia','<p class="muted">Edite a descrição das contas analíticas mantendo o código. Contas sintéticas são grupos estruturais e não recebem lançamentos. Cadastros com vínculos não podem ser excluídos.</p><div class="two"><div><h3>Nova receita</h3>'+catalogAddForm34('income')+'</div><div><h3>Nova despesa</h3>'+catalogAddForm34('expense')+'</div></div>'+table(['Código e descrição','Tipo','Ações'],hierarchy33(cats).map(n=>{let k=state.catalog.income.includes(n.cat)?'income':'expense',i=state.catalog[k].indexOf(n.cat);return '<tr'+(n.group?' class="synthetic33"':'')+'><td style="padding-left:'+(12+n.depth*18)+'px">'+esc(n.label)+'</td><td>'+(n.group?'Sintética':'Analítica')+'</td><td>'+(n.group?'—':catalogActions34(k,i))+'</td></tr>'})));
+ return hierarchy+bankCatalogPanel()+'<div class="two">'+['clients','vendors','methods'].map(k=>panel(labels34[k],catalogAddForm34(k)+table(['Nome','Ações'],state.catalog[k].map((v,i)=>'<tr><td>'+esc(v)+'</td><td>'+catalogActions34(k,i)+'</td></tr>')))).join('')+'</div>';
+};
 
 try{if(!validData(state))throw Error('Base local incompatível. Não será substituída.');upgrade(state);init()}catch(e){el('content').textContent=e.message;el('nav').textContent='Atualize o aplicativo ou recupere um backup.';}
 </script></body></html>
