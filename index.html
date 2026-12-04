@@ -2993,7 +2993,7 @@ function vcHistoryStep74(record,before,after,opts){
  if(!rec.versions.length)add(before,'Versão inicial');
  if(opts.force){
   if(stable37(rec.versions[0].data)!==stable37(before))add(before,opts.force);
-  rec.count=0;rec.group='';rec.lastAt=0;rec.autoId='';return rec;
+  rec.group='';rec.lastAt=0;rec.autoId='';return rec;
  }
  if(stable37(before)===stable37(after))return rec;
  const grouped=!!opts.group&&rec.group===opts.group&&opts.ms-rec.lastAt>=0&&opts.ms-rec.lastAt<2000;
