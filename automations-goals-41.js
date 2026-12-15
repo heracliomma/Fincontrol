@@ -148,7 +148,9 @@ const oldSettings=settings;
 settings=function(){
  if(vcSection72==='automation41'&&authorized())return automationView();
  const html=oldSettings();
- return vcSection72==='root'&&authorized()?html+panel('Automações e integrações','<p>Crie regras entre os módulos e consulte o guia de uso.</p><button class="primary" onclick="vcOpenSettings72(\'automation41\')">Abrir central de automações</button>'):html;
+ if(vcSection72!=='root'||!authorized())return html;
+ const tile='<button class="vc-setting72" onclick="vcOpenSettings72(\'automation41\')"><span class="life-icon40" aria-hidden="true">⚡</span><span><strong>Automações e integrações</strong><small>Criar regras entre módulos e consultar o guia</small></span><span>›</span></button>';
+ return html.includes('<div class="vc-settingsgrid72">')?html.replace('<div class="vc-settingsgrid72">','<div class="vc-settingsgrid72">'+tile):tile+html;
 };
 function config(g){return rows(goalKey).find(x=>x.goal===g.id)}
 function measure(g){
