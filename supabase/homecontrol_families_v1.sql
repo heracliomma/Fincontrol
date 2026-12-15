@@ -35,12 +35,15 @@ declare
  target uuid; code text; n text; body jsonb; attempts integer; member_list jsonb;
 begin
  if u is null then raise exception 'Login required' using errcode='42501'; end if;
- if jsonb_typeof(p_args)<>'object' then raise exception 'Invalid arguments'; end if;
+ if jsonb_typeof(p_args) is distinct from 'object' then raise exception 'Invalid arguments'; end if;
  -- Serialize operations for each user, including concurrent create/join attempts.
  perform pg_advisory_xact_lock(hashtextextended(u::text,0));
  select * into m from vc_household.members where user_id=u;
  if m.family_id is not null then
    select * into f from vc_household.families where id=m.family_id for update;
+   -- Recheck membership after taking the family lock (a concurrent removal may have occurred).
+   select * into m from vc_household.members where user_id=u and family_id=f.id;
+   if m.family_id is null then f:=null; end if;
  end if;
  if p_action='create' then
    if m.family_id is not null then return jsonb_build_object('error','Já existe uma família ou solicitação.'); end if;
