@@ -4,7 +4,7 @@
 const active=()=>!!(unlocked37&&cloud);
 const prefKey=()=> 'vc-security42-'+cloud?.id;
 function prefs(){try{const p=JSON.parse(storeRead37(localStorage,prefKey())||'{}');return {idle:[1,5,15,30,60,0].includes(p.idle)?p.idle:15}}catch{return {idle:15}}}
-let activity=Date.now(),busy=false,sessionRows=null,sessionError='',factorInfo=null;
+let activity=Date.now(),busy=false,sessionRows=null,sessionError='',factorInfo=null,accessRows=null,accessError='';
 const esc42=s=>esc(String(s??''));
 const button=(text,method,extra='')=>'<button type="button" class="small '+extra+'" onclick="VCSecurity42.'+method+'">'+esc42(text)+'</button>';
 const crumb='<div class="controls"><button onclick="vcOpenSettings72(\'root\')">← Configurações</button></div>';
@@ -55,11 +55,12 @@ finishAuth37=async function(data,remember){
   clearSession37();const v=await challengeDialog(totp,data.access_token);data={...data,...v,user:v.user||user};user=await auth('/user','GET',undefined,data.access_token);
  }
  factorInfo=user.factors||[];await finishOld(data,remember);activity=Date.now();
+ const owner=cloud;if(active()){try{const h=await request('/rest/v1/rpc/vc_security_access_history','POST',{},true);if(cloud===owner)accessRows=h}catch(e){if(cloud===owner)accessError=e.message}}
 };
 function updateTokens(v){if(!active()||!v?.access_token||!v.refresh_token||jwt(v.access_token).sub!==cloud.id)throw Error('Sessão alterada.');cloud.token=v.access_token;cloud.refresh=v.refresh_token;cloud.expires=Date.now()+Number(v.expires_in||3600)*1000;saveSession37()}
 async function load(){
  if(!active())return;const owner=cloud;
- try{const u=await request('/auth/v1/user','GET',undefined,true);if(cloud!==owner)return;factorInfo=u.factors||[];sessionError='';try{sessionRows=await request('/rest/v1/rpc/vc_security_sessions','POST',{},true)}catch(e){sessionRows=null;sessionError=e.message}if(cloud===owner&&page==='settings')render()}catch(e){toast(e.message)}
+ try{const u=await request('/auth/v1/user','GET',undefined,true);if(cloud!==owner)return;factorInfo=u.factors||[];sessionError='';try{sessionRows=await request('/rest/v1/rpc/vc_security_sessions','POST',{},true)}catch(e){sessionRows=null;sessionError=e.message}try{const h=await request('/rest/v1/rpc/vc_security_access_history','POST',{},true);if(cloud===owner){accessRows=h;accessError=''}}catch(e){if(cloud===owner){accessRows=null;accessError=e.message}}if(cloud===owner&&page==='settings')render()}catch(e){toast(e.message)}
 }
 async function enroll(){
  if(!active()||busy)return;
@@ -84,6 +85,10 @@ async function others(){
  if(!active()||busy||!confirm('Encerrar todas as outras sessões? Este dispositivo continuará conectado.'))return;busy=true;
  const owner=cloud;
  try{await request('/auth/v1/logout?scope=others','POST',undefined,true);if(cloud===owner){toast('Outras sessões revogadas.');await load()}}catch(e){toast(e.message)}finally{busy=false}
+}
+async function recoverPassword(){
+ if(!active()||busy||!cloud.email||!confirm('Enviar um link de redefinição de senha para o e-mail da sua conta?'))return;
+ busy=true;try{await request('/auth/v1/recover?redirect_to='+encodeURIComponent(REDIRECT38),'POST',{email:cloud.email});toast('Solicitação enviada. Confira o e-mail e o spam.')}catch(e){toast('Não foi possível solicitar o link: '+e.message)}finally{busy=false}
 }
 function b64(bytes){let s='';for(let i=0;i<bytes.length;i+=16384)s+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(s)}
 function from64(s){if(typeof s!=='string')throw Error('Backup inválido.');return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
@@ -125,6 +130,8 @@ function securityView(){
  return crumb+panel('Segurança e privacidade','<p>Proteja a sua conta, revise sessões e configure o bloqueio deste dispositivo.</p>'+xCards59([['Autenticação',factors===null?'Consultar':verified.length?'2FA ativa':'Senha','Supabase Auth'],['Sessão',aal==='aal2'?'2FA verificada':'Senha','Sessão atual'],['Bloqueio',prefs().idle?prefs().idle+' min':'Desativado','Neste navegador']])+button('Atualizar diagnóstico','load()','primary'))+
  panel('Autenticação em duas etapas','<p>Use um autenticador TOTP. A ativação é opcional e requer a confirmação de um código.</p>'+button('Adicionar autenticador','enroll()')+(factors===null?'<p>Atualize o diagnóstico para consultar os autenticadores.</p>':factors.map(f=>'<p>'+esc42(f.friendly_name||f.factor_type)+' · '+esc42(f.status==='verified'?'Verificado':'Pendente')+' <button type="button" class="small danger" data-id="'+esc42(f.id)+'" onclick="VCSecurity42.removeFactor(this.dataset.id)">Remover</button></p>').join('')))+
  panel('Dispositivos e sessões','<p>Lista de sessões retornada pelo servidor. Revogar outras sessões não apaga dados.</p>'+button('Encerrar outras sessões','others()','danger')+(sessionError?'<p>'+esc42(sessionError)+'</p>':'')+(Array.isArray(sessionRows)?table(['Dispositivo / navegador','Criada','Última atualização','Sessão'],sessionRows.map(s=>'<tr><td>'+esc42(s.agent||'Desconhecido')+'</td><td>'+esc42(s.created_at)+'</td><td>'+esc42(s.updated_at)+'</td><td>'+esc42(s.current?'Atual':'Outra')+'</td></tr>')):'<p>Atualize o diagnóstico para consultar as sessões.</p>'))+
+ panel('Senha e autenticação','<p>Para alterar a senha, solicite um link de redefinição enviado ao e-mail da conta. Use uma senha longa e exclusiva.</p>'+button('Solicitar alteração de senha','recoverPassword()'))+
+ panel('Histórico de acessos','<p>Sessões registradas pelo servidor a partir desta atualização. Exibe as últimas 100 sessões observadas nos últimos 180 dias; não inclui todas as tentativas de login.</p>'+(accessError?'<p>'+esc42(accessError)+'</p>':'')+(Array.isArray(accessRows)?table(['Dispositivo / navegador','Início da sessão','Último acesso registrado'],accessRows.map(r=>'<tr><td>'+esc42(r.agent)+'</td><td>'+esc42(r.started_at)+'</td><td>'+esc42(r.last_seen)+'</td></tr>')):'<p>Atualize o diagnóstico para consultar o histórico.</p>'))+
  panel('Bloqueio automático','<p>Encerra a sessão local e exige novo login após inatividade. Os dados locais são preservados. Não é criptografia do navegador.</p><label>Tempo de inatividade</label><select onchange="VCSecurity42.idle(this.value)">'+[1,5,15,30,60,0].map(n=>'<option value="'+n+'" '+(prefs().idle===n?'selected':'')+'>'+(n?n+' min':'Nunca')+'</option>').join('')+'</select>'+button('Bloquear agora','lockNow()'))+
  panel('Guia de segurança','<p>Ative 2FA, mantenha seu autenticador seguro, use senha exclusiva, revise sessões e faça backups criptografados. Evite Lembrar-me em computadores compartilhados. A base local e os backups antigos sem senha não são criptografados. Não compartilhe códigos familiares ou a chave do autenticador. Para senha esquecida, use o fluxo de recuperação na tela de login.</p>');
 }
@@ -144,8 +151,8 @@ settings=function(){
  }
  return html;
 };
-const oldLock=lock37;lock37=function(){sessionRows=null;factorInfo=null;return oldLock()};
-window.VCSecurity42={idle,lockNow,load,enroll,removeFactor,others,backup:()=>passwordForm(false),restore:()=>passwordForm(true)};
-vcReleases69.unshift({version:'VitaControl 4.2.0',date:'2026-12-14',description:'Central de segurança e privacidade, MFA TOTP opcional, sessões, bloqueio por inatividade, backup e restauração criptografados e central de dados. Proteção estrutural do Supabase e política de conteúdo inicial.'});
+const oldLock=lock37;lock37=function(){sessionRows=null;factorInfo=null;accessRows=null;accessError='';return oldLock()};
+window.VCSecurity42={idle,lockNow,load,enroll,removeFactor,others,recoverPassword,backup:()=>passwordForm(false),restore:()=>passwordForm(true)};
+vcReleases69.unshift({version:'VitaControl 4.2.0',date:'2026-12-14',description:'Central de segurança e privacidade, MFA TOTP opcional, sessões, bloqueio por inatividade, backup e restauração criptografados, histórico de sessões observadas, recuperação de senha e central de dados. Proteção estrutural do Supabase e política de conteúdo inicial.'});
 Object.assign(vcLangDict79,{'Segurança e privacidade':['Security and privacy','Seguridad y privacidad'],'Autenticação em duas etapas':['Two-factor authentication','Autenticación en dos pasos'],'Dispositivos e sessões':['Devices and sessions','Dispositivos y sesiones'],'Bloqueio automático':['Automatic lock','Bloqueo automático'],'Central de dados':['Data center','Centro de datos'],'Criar backup criptografado':['Create encrypted backup','Crear copia cifrada'],'Restaurar backup criptografado':['Restore encrypted backup','Restaurar copia cifrada'],'Atualizar diagnóstico':['Refresh security status','Actualizar diagnóstico'],'Encerrar outras sessões':['Sign out other sessions','Cerrar otras sesiones'],'Bloquear agora':['Lock now','Bloquear ahora']});
 })();
