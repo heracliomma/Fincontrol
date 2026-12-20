@@ -8,7 +8,7 @@ const textKeys=[['data'],['classificacaodoitem','classificacao','contafinanceira
 const t=s=>esc(vcT79(s));
 const utf8=new TextEncoder(), decode=new TextDecoder('utf-8');
 const signed=r=>r.direction==='in'?r.amount:-r.amount;
-const active=()=>!!(unlocked37&&cloud);
+const active=()=>!!(unlocked37&&cloud&&page==='bank');
 const fail=(msg,i)=>{throw Error((i?'Linha '+i+': ':'')+msg)};
 function checkHeader(h) {
  if(h.length!==7||!h.every((v,i)=>textKeys[i].includes(norm(v))))fail('Use o modelo único com as sete colunas, na ordem indicada.');
@@ -402,7 +402,7 @@ Object.assign(vcLangDict79,{
 const prevBankScreen=bankScreen;
 bankScreen=function(){
  const current=prevBankScreen().replace('Importe OFX/CSV, confira as sugestões e classifique. Somente classificados entram no realizado. Use Transferência própria para excluir e vincular movimentações entre suas contas.','Importe o modelo único para registrar movimentos classificados. Use a importação de extrato bruto para conciliar arquivos bancários.');
- return controls('actual')+current.replace(/<section class="panel"><h2>Importação de extrato<\/h2>([\s\S]*?)<\/section>/,(_,body)=>panel(t('Extrato bruto do banco (OFX ou CSV sem classificação)'),'<details><summary>'+t('Importar extrato')+'</summary>'+body.replace(/<button onclick="bankTemplate\(\)">Modelo CSV<\/button>/,'')+'</details>'));
+ return current.replace(/<section class="panel"><h2>Importação de extrato<\/h2>([\s\S]*?)<\/section>/,(_,body)=>panel(t('Extrato bruto do banco (OFX ou CSV sem classificação)'),'<details><summary>'+t('Importar extrato')+'</summary>'+body.replace(/<button onclick="bankTemplate\(\)">Modelo CSV<\/button>/,'')+'</details>'));
 };
 const prevReadBank=readBank;
 readBank=async function(f){
@@ -420,7 +420,57 @@ readBank=async function(f){
  }
  return prevReadBank(f);
 };
-const prevBudget=budgetV2;
-budgetV2=function(){return controls('budget')+prevBudget()};
-return {controls,open,template,read,apply,detail};
+// Manual entries use the same seven-column validation. Append instead of replacing
+// previously imported plan groups. Never invent dates for a legacy monthly target.
+function buildManual(base,input,mode) {
+ if(input.length!==1)fail('Informe um lançamento por vez.');
+ const result=build(base,input,mode);
+ if(mode==='actual')return result;
+ const g=result.groups[0], key=planKey(g), previous=base.plans.find(p=>planKey(p)===key);
+ const old=previous?.[mode]||0, detail=previous?.[detailKey(mode)];
+ if(old>0&&!detail?.length)fail('Esta meta mensal não possui datas individuais. Edite em Metas e fechamento ou importe o detalhamento completo.');
+ if(mode==='budget'&&!previous?.budget&&base.rows.some(r=>r.budget>0&&r.budgetDate.slice(0,7)===g.month&&r.category===g.category)&&!base.plans.some(p=>p.month===g.month&&p.category===g.category&&p.budget!==null))fail('Já existe orçamento histórico para essa conta e mês. Importe o detalhamento completo para revisar o orçamento sem duplicar valores.');
+ if(old){
+  const target=result.next.plans.find(p=>planKey(p)===key);
+  target[mode]+=old;target[detailKey(mode)]=[...structuredClone(detail),...target[detailKey(mode)]];
+  if(!validData(result.next))fail('A soma resultaria em uma base inválida.');
+ }
+ return result;
+}
+function manual(mode='actual') {
+ if(!active())return;
+ draft=null;requestId++;
+ const all=[...state.catalog.income,...state.catalog.expense], groups=new Set(hierarchy33(all).filter(n=>n.group).map(n=>n.code));
+ const cats=all.filter(a=>!groups.has(accountCode33(a))).sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
+ const start=mode==='actual'?today():(year+'-'+(month==='00'?(year===today().slice(0,4)?today().slice(5,7):'01'):month)+'-01');
+ const date=mode==='actual'||start<today()?today():start;
+ openModal(t('Novo lançamento'),`<form id="fcManual442"><div class="formgrid">
+ <div><label>${t('Tipo de lançamento')}</label><select name="mode">${Object.entries(modes).map(([k,v])=>'<option value="'+k+'" '+(k===mode?'selected':'')+'>'+t(v)+'</option>').join('')}</select></div>
+ ${field(t('Data'),'date',date,'date','required min="2026-12-01" max="2030-12-31"')}
+ <div><label>${t('Classificação do item')}</label><select name="category" required><option value="">${t('Selecione')}</option>${opt(cats,'')}</select></div>
+ ${field(t('Banco'),'bank','','text','required list="fcBanks442"')}${datalist('fcBanks442',state.catalog.banks)}
+ ${field(t('Descrição'),'description','','text','required')}
+ ${field(t('Valor'),'amount','','text','required inputmode="decimal" placeholder="0,00"')}
+ ${field(t('Forma de pagamento'),'method','','text','list="fcMethods442"')}${datalist('fcMethods442',state.catalog.methods)}
+ ${field(t('Cliente/Fornecedor'),'party','','text','list="fcParties442"')}${datalist('fcParties442',[...state.catalog.clients,...state.catalog.vendors])}
+ </div><p class="muted">${t('Receita positiva e despesa negativa. No previsto ou orçamento, o lançamento será somado à meta detalhada existente.')}</p><div class="bottom"><button class="primary">${t('Salvar lançamento')}</button></div></form>`);
+ const session=cloud,form=el('fcManual442');
+ form.onsubmit=e=>{
+  e.preventDefault();
+  if(!active()||cloud!==session)return;
+  if(syncBusy)return toast('Sincronização em andamento. Tente novamente em instantes.');
+  const v=Object.fromEntries(new FormData(e.target)), input=[{line:1,cells:[v.date,v.category,v.bank,v.description,v.amount,v.method,v.party]}];
+  try {
+   const result=buildManual(state,input,v.mode);
+   if(v.mode==='actual'&&result.reused===1){el('modal').close();return toast('Movimento já registrado. Nenhum lançamento duplicado.')}
+   state=result.next;el('modal').close();commit('Lançamento manual · '+modes[v.mode]);
+  }catch(err){toast(err.message)}
+ };
+}
+Object.assign(vcLangDict79,{
+ 'Tipo de lançamento':['Transaction type','Tipo de movimiento'],
+ 'Receita positiva e despesa negativa. No previsto ou orçamento, o lançamento será somado à meta detalhada existente.':['Positive income and negative expenses. For forecast or budget, the entry will be added to the existing detailed target.','Ingreso positivo y gasto negativo. En previsión o presupuesto, el movimiento se sumará al objetivo detallado existente.'],
+ 'Salvar lançamento':['Save transaction','Guardar movimiento']
+});
+return {controls,open,template,read,apply,detail,manual,buildManual};
 })();
