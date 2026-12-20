@@ -121,3 +121,23 @@
   #hc43 .hc-row div:nth-child(3) {text-align:left}
   #hc43 .hc-row div:nth-child(4) {text-align:center}
 }
+
+/* 4.3.1 — only scheduled occurrences are marked; daily actions remain visible. */
+#hc43 .hc-cell.off {background:transparent;border-color:transparent;color:var(--muted)}
+#hc43 .hc-cell.off:disabled {opacity:.55;cursor:default}
+#hc43 .hc-cell.scheduled {border:1px dashed var(--muted);background:var(--hc-soft);color:var(--muted);cursor:default}
+#hc43 .hc-cell.pending {border:1px solid var(--blue);background:var(--hc-soft)}
+#hc43 .hc-legend i.scheduled {border-color:var(--muted)}
+#hc43 .hc-action-row {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:9px;padding:12px 0;border-bottom:1px solid var(--line)}
+#hc43 .hc-action-name {flex:1 1 110px;min-width:0;overflow-wrap:anywhere}
+#hc43 .hc-action-name small {display:block;margin-top:4px}
+#hc43 .hc-complete {color:var(--hc-strong)}
+#hc43 button.hc-action {flex:0 1 auto;max-width:100%;padding:9px 11px;border:1px solid var(--line);font-size:.88em;min-height:38px}
+#hc43 button.hc-do {background:var(--hc-green);color:#fff;border-color:var(--hc-green)}
+#hc43 button.hc-done {background:var(--hc-soft);color:var(--ink)}
+#hc43 button.hc-action:disabled {background:var(--hc-tint);color:var(--hc-strong)}
+@media(max-width:900px) {
+  #hc43 .hc-columns {display:flex;flex-direction:column}
+  #hc43 .hc-columns>.panel {width:100%}
+  #hc43 .hc-list {order:-1;scroll-margin-top:12px}
+}

@@ -35,7 +35,7 @@ const VCHabit43 = (() => {
     // All three frequencies repeat every week. Reuse the checklist's rules.
     const prefix = [0];
     for (let i=0; i<7; i++) {
-      prefix.push(prefix[i] + Number(start <= now && xHabitDue60(h,iso(start+i))));
+      prefix.push(prefix[i] + Number(xHabitDue60(h,iso(start+i))));
     }
     const planned = day => {
       const length = Math.max(0,day-start+1);
@@ -116,23 +116,22 @@ const VCHabit43 = (() => {
     return dateText(start)+' – '+dateText(end);
   }
   function color(r) {
-    if (!r.total) return r.extra ? 'extra' : 'off';
+    if (!r.total) return 'off';
     if (!r.done) return 'miss';
     if (r.done===r.total) return 'full';
     return r.done*2>=r.total ? 'high' : 'low';
   }
   function description(r) {
-    const basis = r.total ? ratio(r)+' · '+esc(percent(r)) : t('Sem programação');
-    return basis+(r.extra?' · '+t('Fora da programação')+' +'+num(r.extra):'');
+    return r.total ? ratio(r)+' · '+esc(percent(r)) : t('Sem programação');
   }
   function dayCell(n, ctx, compact=false) {
     const future = n>ctx.now, day = new Date(n*DAY).getUTCDate();
     const r = ctx.data.counts(n,n);
-    const label = dateText(n)+' · '+(future?t('Data futura'):description(r));
-    const detail = r.total ? r.done===r.total?'✓':r.done+'/'+r.total : '';
-    const status = future ? 'future' : color(r);
-    const info = !compact && (detail||r.extra) ?
-      `<span class="hc-mark">${detail}${r.extra?' +'+r.extra:''}</span>` : '';
+    const planned = future ? ctx.data.rows.filter(row=>row.due(n)).length : r.total;
+    const label = dateText(n)+' · '+(future && planned ? t('Programado')+' · '+num(planned) : description(r));
+    const detail = future ? (planned ? '• '+num(planned) : '') : r.total ? (r.done===r.total?'✓':r.done+'/'+r.total) : '';
+    const status = future ? (planned?'scheduled':'off') : n===ctx.now && r.total && !r.done ? 'pending' : color(r);
+    const info = !compact && detail ? `<span class="hc-mark">${detail}</span>` : '';
     const selected = n===ctx.day?' aria-pressed="true"':' aria-pressed="false" tabindex="-1"';
     const current = n===ctx.now?' aria-current="date"':'';
     const attrs = future ? 'disabled' : 'data-hc-day="'+iso(n)+'"'+selected+current;
@@ -180,9 +179,9 @@ const VCHabit43 = (() => {
       for (let m=0; m<12; m++) {
         const a = first(y,m), b = first(y,m+1)-1, r = ctx.data.counts(a,b);
         const label = esc(cap(local(a,{month:'long',year:'numeric'})))+' · '+(a>ctx.now?t('Data futura'):description(r));
-        html += `<button type="button" class="hc-cell ${a>ctx.now?'future':color(r)}"
+        html += `<button type="button" class="hc-cell ${color(r)}"
           ${a>ctx.now?'disabled':'data-hc-month="'+iso(a)+'"'} title="${label}" aria-label="${label}">
-          <span>${esc(monthText(a,'short'))}</span><span class="hc-mark">${r.total?esc(percent(r)):r.extra?'+'+r.extra:'—'}</span>
+          <span>${esc(monthText(a,'short'))}</span><span class="hc-mark">${r.total?esc(percent(r)):''}</span>
         </button>`;
       }
       html += '</div></div>';
@@ -190,9 +189,8 @@ const VCHabit43 = (() => {
     return html+'</div>';
   }
   function legend(r) {
-    const keys = [['off','Sem programação'],['miss','0%'],['low','1–49%'],['high','50–99%'],['full','100%']];
+    const keys = [['scheduled','Programado'],['pending','Pendente'],['miss','0%'],['low','1–49%'],['high','50–99%'],['full','100%']];
     return `<div class="hc-legend">${keys.map(([c,key])=>`<span><i class="hc-cell ${c}"></i>${t(key)}</span>`).join('')}
-      ${r.extra?`<span><i class="hc-cell extra"></i>${t('Fora da programação')} +${num(r.extra)}</span>`:''}
     </div>`;
   }
   function toolbar(habits,ctx) {
@@ -213,17 +211,26 @@ const VCHabit43 = (() => {
       <div class="hc-score"><strong>${esc(percent(ctx.stats))}</strong><span>${ratio(ctx.stats)} ${t('conclusões previstas')}</span></div>
     </div>`;
   }
+  function habitAction(h,date) {
+    const linked = vcFitHabitSessions96(h.id,date), done = xHabitDone60(h.id,date);
+    const action = linked.length ? 'Cumprido via FitControl' : done ? 'Desmarcar' : 'Marcar como feito';
+    return `<div class="hc-action-row">
+      <div class="hc-action-name"><strong>${esc(h.name)}</strong><small class="${done?'hc-complete':'muted'}">${done?'✓ '+t('Concluído'):t('Pendente')}${linked.length?' · '+t('Cumprido via FitControl'):''}</small></div>
+      <button type="button" class="hc-action ${done?'hc-done':'hc-do'}" data-hc-toggle="${esc(h.id)}" data-hc-check-date="${date}" ${linked.length?'disabled':''} aria-label="${t(action)} · ${esc(h.name)}">${done?'✓ ':''}${t(action)}</button>
+    </div>`;
+  }
   function checklist(ctx) {
-    const due = ctx.data.rows.filter(row=>row.due(ctx.day));
-    const daily = ctx.data.counts(ctx.day,ctx.day);
+    // Keep the daily checklist complete when the map is filtered to one habit.
+    const due = ctx.allData.rows.filter(row=>row.due(ctx.day));
+    const daily = ctx.allData.counts(ctx.day,ctx.day);
     return `<section class="panel hc-list" id="hc-list">
-      <div class="hc-line"><h2>${t('Checklist')}</h2><strong>${ratio(daily)}</strong></div>
+      <div class="hc-line"><h2>${t('Hábitos do dia')}</h2><strong>${ratio(daily)}</strong></div>
       <div class="hc-line hc-date">
         <input id="hc-date" aria-label="${t('Dia selecionado')}" type="date" value="${iso(ctx.day)}" min="0001-01-01" max="${iso(ctx.now)}">
         <button type="button" data-hc-day="${iso(ctx.now)}">${t('Hoje')}</button>
       </div>
       <div class="hc-track"><i style="width:${daily.total?100*daily.done/daily.total:0}%"></i></div>
-      ${due.map(row=>vcFitHabitChecklist96(row.h,iso(ctx.day))).join('')||`<p class="muted">${t('Nenhum hábito programado para este dia.')}</p>`}
+      ${due.map(row=>habitAction(row.h,iso(ctx.day))).join('')||`<p class="muted">${t('Nenhum hábito programado para este dia.')}</p>`}
       ${daily.extra?`<p class="muted">${t('Fora da programação')} +${num(daily.extra)}</p>`:''}
       <button class="hc-new" type="button" data-hc-new>＋ ${t('Novo hábito')}</button>
     </section>`;
@@ -233,7 +240,7 @@ const VCHabit43 = (() => {
       const stats = row.counts(ctx.start,ctx.end);
       return `<div class="hc-row">
         <div><strong>${esc(row.h.name)}</strong><small>${t(row.h.frequency)}${row.h.status==='Pausado'?' · '+t('Pausado'):''}</small></div>
-        <div><strong>${esc(percent(stats))}</strong><small>${ratio(stats)}${stats.extra?' (+'+num(stats.extra)+')':''}</small></div>
+        <div><strong>${esc(percent(stats))}</strong><small>${ratio(stats)}${stats.extra?' · '+t('Fora da programação')+' +'+num(stats.extra):''}</small></div>
         <div><small>${t('7 dias')}</small>${esc(percent(row.counts(ctx.day-6,ctx.day)))}</div>
         <div><small>${t('28 dias')}</small>${esc(percent(row.counts(ctx.day-27,ctx.day)))}</div>
         <div><small>${t('Sequência')}</small><strong>${num(row.streak(ctx.day))}</strong></div>
@@ -254,9 +261,10 @@ const VCHabit43 = (() => {
     if (!dateOK(xHabitDate59) || serial(xHabitDate59)>now) xHabitDate59=iso(now);
     const day = serial(xHabitDate59);
     const rows = filterId ? habits.filter(h=>h.id===filterId) : habits;
-    const data = history(rows,xRows59('habitChecks'),fit53().sessions,now);
+    const allData = history(habits,xRows59('habitChecks'),fit53().sessions,now);
+    const data = filterId ? history(rows,xRows59('habitChecks'),fit53().sessions,now) : allData;
     const [start,end] = bounds(day,now,data.earliest);
-    const ctx = {data,now,day,start,end,stats:data.counts(start,end)};
+    const ctx = {data,allData,now,day,start,end,stats:data.counts(start,end)};
     let map;
     if (!rows.length) map = `<p class="hc-empty">${t('Crie seu primeiro hábito para começar o mapa.')}</p>`;
     else if (mode==='year') map = annual(ctx);
@@ -306,7 +314,12 @@ const VCHabit43 = (() => {
   document.addEventListener('click',event=>{
     const button = event.target.closest?.('#hc43 button');
     if (!button || button.disabled || !open()) return;
-    const {hcMode,hcMove,hcPage,hcYear,hcMonth,hcDay,hcNew} = button.dataset;
+    const {hcMode,hcMove,hcPage,hcYear,hcMonth,hcDay,hcNew,hcToggle,hcCheckDate} = button.dataset;
+    if (hcToggle!==undefined) {
+      if (!dateOK(hcCheckDate) || hcCheckDate!==xHabitDate59 || hcCheckDate>today()) return;
+      xHabitToggle60(hcToggle,hcCheckDate);
+      return;
+    }
     if (hcNew!==undefined) return xEdit59('habits');
     if (Object.hasOwn(modes,hcMode)) {
       mode=hcMode; yearsPage=0;
@@ -348,7 +361,15 @@ const VCHabit43 = (() => {
   });
   const note = 'HabitControl com mapa semanal, mensal, anual e total. Filtro por hábito, checklist por data e sequências sem limite de tempo. Marcações manuais e treinos vinculados contam uma única vez por hábito no dia.';
   vcReleases69.unshift({version:'VitaControl 4.3.0',date:'2026-12-20',description:note});
+  const note431 = 'HabitControl: botão para marcar ou desmarcar cada hábito, checklist diário completo e destaque no calendário somente para ocorrências programadas.';
+  vcReleases69.unshift({version:'VitaControl 4.3.1',date:'2026-12-20',description:note431});
   Object.assign(vcLangDict79,{
+    [note431]:['HabitControl: buttons to mark or undo each habit, a complete daily checklist and calendar highlights only for scheduled occurrences.','HabitControl: botones para marcar o desmarcar cada hábito, lista diaria completa y calendario con únicamente los días programados destacados.'],
+    'Hábitos do dia':['Daily habits','Hábitos del día'],
+    'Marcar como feito':['Mark as done','Marcar como hecho'],
+    'Desmarcar':['Undo completion','Desmarcar'],
+    'Programado':['Scheduled','Programado'],
+    'Pendente':['Pending','Pendiente'],
     [note]:['HabitControl now has weekly, monthly, yearly and all-time maps. Filter by habit, use the daily checklist and track streaks without a time limit. Check-ins and linked workouts count once per habit each day.','HabitControl incorpora mapas semanales, mensuales, anuales y totales. Filtra por hábito, consulta la lista por fecha y sigue tus rachas sin límite de tiempo. Los registros y entrenamientos vinculados cuentan una vez por hábito al día.'],
     'Mapa de consistência':['Consistency map','Mapa de constancia'],
     'Sem data de término. O hábito se repete até você pausá-lo.':['No end date. The habit repeats until you pause it.','Sin fecha de fin. El hábito se repite hasta que lo pauses.'],
