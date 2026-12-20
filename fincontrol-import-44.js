@@ -54,7 +54,7 @@ function validateRows(input,base,mode) {
    const amount=parseAmount(c[4]);
    if(!amount)fail('O valor deve ser diferente de zero.');
    if(direction==='in'&&amount<0)fail('Receita deve ter valor positivo.');
-   if(direction==='out'&&amount>0)fail('Despesa deve ter valor negativo.');
+   // Account determines direction; old signed expense files are normalized to positive magnitudes.
    const method=register('methods',matchCatalog(cat.methods,c[5],'Forma de pagamento',true));
    const partyKey=direction==='in'?'clients':'vendors';
    const party=register(partyKey,matchCatalog(cat[partyKey],c[6],'Cliente/Fornecedor',true));
@@ -204,7 +204,7 @@ function templateFiles(catalog) {
  const listRows=Array.from({length:Math.max(1,...lists.map(x=>x.length))},(_,i)=>'<row r="'+(i+1)+'">'+lists.map((l,j)=>l[i]===undefined?'':cell(col(j)+(i+1),l[i])).join('')+'</row>').join('');
  const named=lists.map((l,i)=>'<definedName name="'+names[i]+'">Cadastros!$'+col(i)+'$1:$'+col(i)+'$'+Math.max(1,l.length)+'</definedName>').join('');
  const validation=(range,name,strict)=>'<dataValidation type="list" errorStyle="stop" allowBlank="1" showDropDown="0" showErrorMessage="'+(strict?'1':'0')+'" errorTitle="Seleção inválida" error="Selecione uma opção da lista." sqref="'+range+'"><formula1>'+name+'</formula1></dataValidation>';
- const val=[validation('B2:B1048576',names[0],true),...(catalog.banks.length?[validation('C2:C1048576',names[1],false)]:[]),...(catalog.methods.length?[validation('F2:F1048576',names[2],false)]:[])];
+ const val=[validation('B2:B1048576',names[0],true),'<dataValidation type="decimal" operator="greaterThan" allowBlank="1" showErrorMessage="1" errorStyle="stop" errorTitle="Valor inválido" error="Informe um valor positivo para receita ou despesa." sqref="E2:E1048576"><formula1>0</formula1></dataValidation>',...(catalog.banks.length?[validation('C2:C1048576',names[1],false)]:[]),...(catalog.methods.length?[validation('F2:F1048576',names[2],false)]:[])];
  const types='http://schemas.openxmlformats.org/package/2006/content-types';
  const overrides={'/xl/workbook.xml':'sheet.main','/xl/worksheets/sheet1.xml':'worksheet','/xl/worksheets/sheet2.xml':'worksheet','/xl/styles.xml':'styles'};
  return {
@@ -321,10 +321,10 @@ function controls(mode) {
 function open(mode) {
  if(!active())return;
  draft=null;requestId++;
- openModal(t('Importação unificada'),'<div class="formgrid"><div><label for="fcImportMode44">'+t('Destino da importação')+'</label><select id="fcImportMode44">'+Object.entries(modes).map(([k,v])=>'<option value="'+k+'" '+(k===mode?'selected':'')+'>'+t(v)+'</option>').join('')+'</select></div><div><label for="fcImportFile44">'+t('Arquivo CSV ou Excel (.xlsx)')+'</label><input id="fcImportFile44" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onchange="VCFinanceImport44.read(this.files[0],el(\'fcImportMode44\').value,this)"></div></div><div class="actions">'+buttons()+'</div><p>'+t('Preencha as sete colunas na ordem do modelo. Receita positiva e despesa negativa. Um erro em qualquer linha bloqueia o arquivo inteiro.')+'</p><p class="muted">'+t('O orçamento e o forecast somam as linhas do arquivo por mês, conta e banco, substituindo somente a meta selecionada. O realizado confirma movimentos classificados por data efetiva. Banco obrigatório em todas as importações. Descrição obrigatória no realizado; forma de pagamento e cliente/fornecedor opcionais.')+'</p>');
+ openModal(t('Importação unificada'),'<div class="formgrid"><div><label for="fcImportMode44">'+t('Destino da importação')+'</label><select id="fcImportMode44">'+Object.entries(modes).map(([k,v])=>'<option value="'+k+'" '+(k===mode?'selected':'')+'>'+t(v)+'</option>').join('')+'</select></div><div><label for="fcImportFile44">'+t('Arquivo CSV ou Excel (.xlsx)')+'</label><input id="fcImportFile44" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onchange="VCFinanceImport44.read(this.files[0],el(\'fcImportMode44\').value,this)"></div></div><div class="actions">'+buttons()+'</div><p>'+t('Preencha as sete colunas na ordem do modelo. Digite receitas e despesas com valor positivo; a conta financeira determina a natureza. Despesas negativas de arquivos antigos são convertidas para valor positivo. Um erro em qualquer linha bloqueia o arquivo inteiro.')+'</p><p class="muted">'+t('O orçamento e o forecast somam as linhas do arquivo por mês, conta e banco, substituindo somente a meta selecionada. O realizado confirma movimentos classificados por data efetiva. Banco obrigatório em todas as importações. Descrição obrigatória no realizado; forma de pagamento e cliente/fornecedor opcionais.')+'</p>');
 }
 function rowHtml(r,withResult=false) {
- return '<tr><td>'+esc(fmt(r.date))+'</td><td>'+esc(r.category)+'</td><td>'+bankText(r.bank)+'</td><td>'+esc(r.description)+'</td><td class="num '+(r.direction==='in'?'positive':'negative')+'">'+money(signed(r))+'</td><td>'+esc(r.method)+'</td><td>'+esc(r.party)+'</td>'+(withResult?'<td>'+t(r.result)+'</td>':'')+'</tr>';
+ return '<tr><td>'+esc(fmt(r.date))+'</td><td>'+esc(r.category)+'</td><td>'+bankText(r.bank)+'</td><td>'+esc(r.description)+'</td><td class="num '+(r.direction==='in'?'positive':'negative')+'">'+money(r.amount)+'</td><td>'+esc(r.method)+'</td><td>'+esc(r.party)+'</td>'+(withResult?'<td>'+t(r.result)+'</td>':'')+'</tr>';
 }
 function rowTable(rows,withResult=false) {
  return table([...headers.map(t),...(withResult?[t('Situação')]:[])],rows.map(r=>rowHtml(r,withResult)));
@@ -341,10 +341,10 @@ async function read(file,mode,input=null) {
   const newBanks=result.next.catalog.banks.filter(x=>!state.catalog.banks.includes(x));
   let info=mode==='actual'
    ? '<p>'+result.added+' '+t('novos movimentos')+' · '+result.classified+' '+t('classificados ou vinculados')+' · '+result.reused+' '+t('já registrados')+'.</p><p class="muted">'+t('Movimentos iguais são conferidos pela data, banco, valor e descrição. Arquivos parciais com movimentos idênticos podem exigir conciliação manual.')+'</p>'
-   : '<p>'+result.groups.length+' '+t('metas mensais consolidadas')+'. '+t('Somente o destino selecionado será atualizado nas contas, meses e bancos exibidos.')+'</p>'+table(['Mês','Conta','Banco',t(modes[mode])],result.groups.map(g=>'<tr><td>'+esc(g.month)+'</td><td>'+esc(g.category)+'</td><td>'+bankText(g.bank)+'</td><td>'+money((result.next.catalog.income.includes(g.category)?1:-1)*g[mode])+'</td></tr>'));
+   : '<p>'+result.groups.length+' '+t('metas mensais consolidadas')+'. '+t('Somente o destino selecionado será atualizado nas contas, meses e bancos exibidos.')+'</p>'+table(['Mês','Conta','Banco',t(modes[mode])],result.groups.map(g=>'<tr><td>'+esc(g.month)+'</td><td>'+esc(g.category)+'</td><td>'+bankText(g.bank)+'</td><td>'+money(g[mode])+'</td></tr>'));
   if(newBanks.length)info+='<p>'+t('Novos bancos serão cadastrados')+' · '+newBanks.map(esc).join(', ')+'</p>';
   const total=result.rows.reduce((n,r)=>n+signed(r),0);
-  openModal(t('Conferir importação')+' · '+t(modes[mode]),'<p><strong>'+result.rows.length+' '+t('linhas válidas')+' · '+money(total)+'</strong></p>'+info+rowTable(result.rows,mode==='actual')+'<div class="bottom"><button type="button" onclick="VCFinanceImport44.open(\''+mode+'\')">'+t('Voltar')+'</button><button type="button" class="primary" onclick="VCFinanceImport44.apply()">'+t('Confirmar importação')+'</button></div>');
+  openModal(t('Conferir importação')+' · '+t(modes[mode]),'<p><strong>'+result.rows.length+' '+t('linhas válidas')+' · '+t('Resultado líquido')+': '+money(total)+'</strong></p>'+info+rowTable(result.rows,mode==='actual')+'<div class="bottom"><button type="button" onclick="VCFinanceImport44.open(\''+mode+'\')">'+t('Voltar')+'</button><button type="button" class="primary" onclick="VCFinanceImport44.apply()">'+t('Confirmar importação')+'</button></div>');
  }catch(e){
   if(cloud===session&&active()&&id===requestId&&(!input||input.isConnected)) {
    if(input)input.value='';
@@ -383,7 +383,7 @@ Object.assign(vcLangDict79,{
  'Destino da importação':['Import destination','Destino de importación'],
  'Arquivo CSV ou Excel (.xlsx)':['CSV or Excel (.xlsx) file','Archivo CSV o Excel (.xlsx)'],
  'Use o mesmo arquivo de sete colunas no Orçamento, Forecast ou Realizado. O Excel inclui listas suspensas atualizadas com as contas cadastradas.':['Use the same seven-column file for Budget, Forecast or Actuals. Excel includes dropdowns updated with your registered accounts.','Usa el mismo archivo de siete columnas para Presupuesto, Forecast o Realizado. Excel incluye listas desplegables actualizadas con las cuentas registradas.'],
- 'Preencha as sete colunas na ordem do modelo. Receita positiva e despesa negativa. Um erro em qualquer linha bloqueia o arquivo inteiro.':['Fill the seven columns in the template order. Income is positive and expenses are negative. An error in any row blocks the whole file.','Completa las siete columnas en el orden de la plantilla. Ingresos positivos y gastos negativos. Un error en cualquier fila bloquea todo el archivo.'],
+ 'Preencha as sete colunas na ordem do modelo. Digite receitas e despesas com valor positivo; a conta financeira determina a natureza. Despesas negativas de arquivos antigos são convertidas para valor positivo. Um erro em qualquer linha bloqueia o arquivo inteiro.':['Fill the seven columns in template order. Enter positive amounts for income and expenses; the account determines the direction. Negative expenses in older files are converted to positive amounts. An error in any row blocks the whole file.','Completa las siete columnas en el orden de la plantilla. Introduce ingresos y gastos con valores positivos; la cuenta determina la naturaleza. Los gastos negativos de archivos antiguos se convierten en positivos. Un error en cualquier fila bloquea todo el archivo.'],
  'O orçamento e o forecast somam as linhas do arquivo por mês, conta e banco, substituindo somente a meta selecionada. O realizado confirma movimentos classificados por data efetiva. Banco obrigatório em todas as importações. Descrição obrigatória no realizado; forma de pagamento e cliente/fornecedor opcionais.':['Budget and forecast sum file rows by month, account and bank, replacing only the selected target. Actuals confirm classified transactions by effective date. Bank is required for all imports. Description is required for actuals; payment method and customer/supplier are optional.','El presupuesto y el forecast suman las filas por mes, cuenta y banco, sustituyendo solo la meta seleccionada. El realizado confirma movimientos clasificados por fecha efectiva. Banco obligatorio en todas las importaciones. Descripción obligatoria en realizado; forma de pago y cliente/proveedor opcionales.'],
  'linhas válidas':['valid rows','filas válidas'],'novos movimentos':['new transactions','nuevos movimientos'],'classificados ou vinculados':['classified or linked','clasificados o vinculados'],'já registrados':['already recorded','ya registrados'],
  'Movimentos iguais são conferidos pela data, banco, valor e descrição. Arquivos parciais com movimentos idênticos podem exigir conciliação manual.':['Matching movements are checked by date, bank, value and description. Partial files with identical movements may require manual reconciliation.','Los movimientos iguales se verifican por fecha, banco, valor y descripción. Los archivos parciales con movimientos idénticos pueden requerir conciliación manual.'],
@@ -453,7 +453,7 @@ function manual(mode='actual') {
  ${field(t('Valor'),'amount','','text','required inputmode="decimal" placeholder="0,00"')}
  ${field(t('Forma de pagamento'),'method','','text','list="fcMethods442"')}${datalist('fcMethods442',state.catalog.methods)}
  ${field(t('Cliente/Fornecedor'),'party','','text','list="fcParties442"')}${datalist('fcParties442',[...state.catalog.clients,...state.catalog.vendors])}
- </div><p class="muted">${t('Receita positiva e despesa negativa. No previsto ou orçamento, o lançamento será somado à meta detalhada existente.')}</p><div class="bottom"><button class="primary">${t('Salvar lançamento')}</button></div></form>`);
+ </div><p class="muted">${t('Digite receitas e despesas com valor positivo. A conta financeira determina a natureza. No previsto ou orçamento, o lançamento será somado à meta detalhada existente.')}</p><div class="bottom"><button class="primary">${t('Salvar lançamento')}</button></div></form>`);
  const session=cloud,form=el('fcManual442');
  form.onsubmit=e=>{
   e.preventDefault();
@@ -469,7 +469,7 @@ function manual(mode='actual') {
 }
 Object.assign(vcLangDict79,{
  'Tipo de lançamento':['Transaction type','Tipo de movimiento'],
- 'Receita positiva e despesa negativa. No previsto ou orçamento, o lançamento será somado à meta detalhada existente.':['Positive income and negative expenses. For forecast or budget, the entry will be added to the existing detailed target.','Ingreso positivo y gasto negativo. En previsión o presupuesto, el movimiento se sumará al objetivo detallado existente.'],
+ 'Digite receitas e despesas com valor positivo. A conta financeira determina a natureza. No previsto ou orçamento, o lançamento será somado à meta detalhada existente.':['Enter positive amounts for income and expenses. The account determines the direction. For forecast or budget, the entry will be added to the existing detailed target.','Introduce ingresos y gastos con valores positivos. La cuenta determina la naturaleza. En previsión o presupuesto, el movimiento se sumará al objetivo detallado existente.'],
  'Salvar lançamento':['Save transaction','Guardar movimiento']
 });
 return {controls,open,template,read,apply,detail,manual,buildManual};
