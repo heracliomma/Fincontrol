@@ -34,7 +34,7 @@ function account(catalog,input) {
  const found=exact.length?exact:all.filter(x=>norm(x.category)===norm(s)||accountCode33(x.category)===s);
  if(found.length!==1)fail('Classificação não cadastrada ou ambígua: '+s+'. Selecione o código e nome da conta analítica.');
  const a=found[0];
- if(hierarchy33(all.map(x=>x.category)).some(n=>n.group&&n.code===accountCode33(a.category)))fail('Use uma conta analítica.');
+ if(hierarchy33(all.map(x=>x.category),catalog).some(n=>n.group&&n.code===accountCode33(a.category)))fail('Use uma conta analítica.');
  return a;
 }
 function validateRows(input,base,mode) {
@@ -197,7 +197,7 @@ function zipStore(files) {
  return joinBytes([...local,cd,end]);
 }
 function templateFiles(catalog) {
- const all=[...catalog.income,...catalog.expense], groups=new Set(hierarchy33(all).filter(n=>n.group).map(n=>n.code));
+ const all=[...catalog.income,...catalog.expense], groups=new Set(hierarchy33(all,catalog).filter(n=>n.group).map(n=>n.code));
  const accounts=all.filter(a=>!groups.has(accountCode33(a))).sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
  const lists=[accounts,catalog.banks,catalog.methods], names=['ContasFinControl','BancosFinControl','FormasFinControl'];
  const col=n=>String.fromCharCode(65+n), cell=(ref,v,style=0)=>'<c r="'+ref+'" s="'+style+'" t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>';

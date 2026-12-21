@@ -31,11 +31,12 @@ function decode(p){
 }
 const detailCount=p=>(p.budgetItems44||[]).length+(p.forecastItems44||[]).length;
 function catalogDiff(source){
- const defaults=blank().catalog;
+ const defaults=blank().catalog, groups=source.catalog.groups47||SYNTH33;
+ const groupDiff=[...new Set([...Object.keys(groups),...Object.keys(SYNTH33)])].filter(k=>groups[k]!==SYNTH33[k]).length;
  return Object.keys(defaults).reduce((n,k)=>{
   const a=source.catalog[k],b=defaults[k],diff=a.filter(v=>!b.includes(v)).length+b.filter(v=>!a.includes(v)).length;
   return n+diff+(diff===0&&stable37(a)!==stable37(b)?1:0);
- },0);
+ },groupDiff);
 }
 function available(source){
  const d=blank(),r=source.rows||[],p=source.plans||[],plus=source.lifePlus59||{};
