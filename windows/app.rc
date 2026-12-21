@@ -1,0 +1,24 @@
+#include <windows.h>
+101 ICON "vitacontrol.ico"
+1 VERSIONINFO
+FILEVERSION 4,6,0,0
+PRODUCTVERSION 4,6,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "041604b0"
+  BEGIN
+   VALUE "FileDescription","VitaControl para Windows"
+   VALUE "FileVersion","4.6.0"
+   VALUE "ProductName","VitaControl"
+   VALUE "ProductVersion","4.6.0"
+   VALUE "OriginalFilename","VitaControl.exe"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation",0x0416,1200
+ END
+END

@@ -1,0 +1,54 @@
+name: VitaControl Windows
+on:
+  push:
+    branches: [desktop-windows]
+    paths: ['windows/**','.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: windows
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Microsoft WebView2 SDK
+        run: nuget install Microsoft.Web.WebView2 -Version 1.0.3537.50 -OutputDirectory deps -Source https://api.nuget.org/v3/index.json -ExcludeVersion -NonInteractive
+      - name: Build with Visual C++
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          call build.cmd || exit /b 1
+      - name: Create installer
+        run: |
+          $inno = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $inno)) { choco install innosetup --no-progress -y }
+          & $inno setup.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
+      - name: Verify installation and uninstallation
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'VitaControl'
+          $p = Start-Process -FilePath .\dist\VitaControl-Setup-4.6.0.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$target`"" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Installer failed: $($p.ExitCode)" }
+          if ((Get-FileHash "$target\VitaControl.exe").Hash -ne (Get-FileHash .\dist\VitaControl.exe).Hash) { throw 'Installed binary does not match' }
+          $p = Start-Process "$target\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
+          if (($p.ExitCode -ne 0) -or (Test-Path "$target\VitaControl.exe")) { throw 'Uninstall failed' }
+          Get-FileHash .\dist\*.exe | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VitaControl-Windows-x64
+          path: windows/dist/*.exe
+          retention-days: 7
+          if-no-files-found: error
+      - name: Verify the live login screen in WebView2
+        run: |
+          $p = Start-Process .\check.exe -PassThru
+          if (!$p.WaitForExit(65000)) { Stop-Process -Id $p.Id; throw 'Timed out during login screen test' }
+          if ($p.ExitCode -ne 0) { throw "WebView2 test failed: $($p.ExitCode)" }
+          Write-Output 'Login screen, security and synchronization modules loaded.'
