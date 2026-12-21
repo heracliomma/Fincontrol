@@ -12,6 +12,13 @@ android {
     }
     buildTypes {
         debug { applicationIdSuffix '.preview' }
+        preview {
+            initWith release
+            applicationIdSuffix ".teste"
+            debuggable false
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ["release"]
+        }
         release { minifyEnabled false }
     }
     compileOptions {

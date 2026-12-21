@@ -10,7 +10,6 @@
         <item name="android:windowBackground">#E0F2FE</item>
         <item name="android:colorAccent">#075492</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:fontFamily">sans</item>
     </style>
 </resources>

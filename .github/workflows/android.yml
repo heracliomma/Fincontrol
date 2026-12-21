@@ -27,10 +27,10 @@ jobs:
       - name: Build bundle for signing and separate preview APK
         working-directory: android
         run: |
-          gradle --no-daemon :app:bundleRelease :app:assembleDebug :app:lintRelease || { cat app/build/reports/lint-results-release.txt; exit 1; }
+          gradle --no-daemon :app:bundleRelease :app:assemblePreview :app:lintRelease || { cat app/build/reports/lint-results-release.txt; exit 1; }
           mkdir -p dist
           cp app/build/outputs/bundle/release/*.aab dist/VitaControl-unsigned.aab
-          cp app/build/outputs/apk/debug/*.apk dist/VitaControl-preview.apk
+          cp app/build/outputs/apk/preview/*.apk dist/VitaControl-preview.apk
           cp play/* dist/
           cd dist
           unzip -tq VitaControl-unsigned.aab
