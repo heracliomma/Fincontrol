@@ -1,0 +1,48 @@
+name: VitaControl Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [android-google-play, main]
+    paths: ['android/**', '.github/workflows/android.yml']
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+          cache-disabled: true
+      - name: Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - name: Verify Android configuration
+        working-directory: android
+        run: gradle --no-daemon :app:tasks
+      - name: Build bundle for signing and separate preview APK
+        if: hashFiles('android/app/src/main/AndroidManifest.xml') != ''
+        working-directory: android
+        run: |
+          gradle --no-daemon :app:bundleRelease :app:assembleDebug :app:lintRelease
+          mkdir -p dist
+          cp app/build/outputs/bundle/release/*.aab dist/VitaControl-unsigned.aab
+          cp app/build/outputs/apk/debug/*.apk dist/VitaControl-preview.apk
+          cd dist
+          unzip -tq VitaControl-unsigned.aab
+          unzip -tq VitaControl-preview.apk
+          sha256sum *.aab *.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('android/dist/*.aab') != ''
+        with:
+          name: VitaControl-Android
+          path: android/dist/
+          if-no-files-found: error
+          retention-days: 14
