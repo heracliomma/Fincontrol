@@ -24,17 +24,14 @@ jobs:
           cache-disabled: true
       - name: Android SDK
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"'
-      - name: Verify Android configuration
-        working-directory: android
-        run: gradle --no-daemon :app:tasks
       - name: Build bundle for signing and separate preview APK
-        if: hashFiles('android/app/src/main/AndroidManifest.xml') != ''
         working-directory: android
         run: |
-          gradle --no-daemon :app:bundleRelease :app:assembleDebug :app:lintRelease
+          gradle --no-daemon :app:bundleRelease :app:assembleDebug :app:lintRelease || { cat app/build/reports/lint-results-release.txt; exit 1; }
           mkdir -p dist
           cp app/build/outputs/bundle/release/*.aab dist/VitaControl-unsigned.aab
           cp app/build/outputs/apk/debug/*.apk dist/VitaControl-preview.apk
+          cp play/* dist/
           cd dist
           unzip -tq VitaControl-unsigned.aab
           unzip -tq VitaControl-preview.apk

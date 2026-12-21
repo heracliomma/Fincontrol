@@ -1,6 +1,7 @@
 package io.github.heracliomma.vitacontrol;
 
-import android.app.Activity;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
 import android.content.*;
 import android.net.Uri;
 import android.os.*;
@@ -13,7 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends ComponentActivity {
     private static final String HOST = "heracliomma.github.io";
     private static final String HOME = "https://" + HOST + "/Fincontrol/";
     private static final int OPEN = 10, SAVE = 11;
@@ -117,10 +118,9 @@ public final class MainActivity extends Activity {
                 return true;
             }
         });
-        if (Build.VERSION.SDK_INT>=33) {
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
-        }
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {back();}
+        });
         view.loadUrl(HOME);
     }
 
@@ -128,7 +128,6 @@ public final class MainActivity extends Activity {
         view.evaluateJavascript("(()=>{const d=document.querySelector('dialog[open]');if(!d)return false;d.close();return true})()",
             handled->{if(!"true".equals(handled))moveTaskToBack(true);});
     }
-    @Override public void onBackPressed(){back();}
     @Override protected void onPause(){view.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();view.onResume();}
     @Override protected void onDestroy(){
