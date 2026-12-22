@@ -101,7 +101,7 @@ function nav(){
 function transactionScreen(){
  validBank();
  const mode=section==='targets'?'forecast':view==='budget'||view==='forecast'?view:'actual';
- const toolbar=panel(t('Inserir dados'),'<div class="actions"><button type="button" class="primary" onclick="VCFinanceImport44.manual(\''+mode+'\')">'+t('Novo lançamento')+'</button><button type="button" onclick="VCFinanceImport44.open(\''+mode+'\')">'+t('Importar arquivo')+'</button><button type="button" onclick="VCFinanceImport44.template(\'xlsx\')">'+t('Modelo Excel com listas')+'</button><button type="button" onclick="VCFinanceImport44.template(\'csv\')">'+t('Modelo CSV')+'</button></div><p class="muted">'+t('Use o mesmo arquivo de sete colunas no Orçamento, Forecast ou Realizado. O Excel inclui listas suspensas atualizadas com as contas cadastradas.')+'</p>');
+ const toolbar=VCFinanceImport44.controls(mode);
  if(section==='reconcile')return nav()+toolbar+oldBank();
  if(section==='targets')return nav()+toolbar+oldPlan();
  const a=actualRows(),p=plannedRows('forecast'),rows=view==='both'?[...a,...p].sort((a,b)=>a.date.localeCompare(b.date)||a.kind.localeCompare(b.kind)):view==='actual'?a:view==='forecast'?p:plannedRows('budget');

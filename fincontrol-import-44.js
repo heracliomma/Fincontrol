@@ -196,15 +196,27 @@ function zipStore(files) {
  v.setUint32(0,0x06054b50,true);v.setUint16(8,count,true);v.setUint16(10,count,true);v.setUint32(12,cd.length,true);v.setUint32(16,offset,true);
  return joinBytes([...local,cd,end]);
 }
-function templateFiles(catalog) {
- const all=[...catalog.income,...catalog.expense], groups=new Set(hierarchy33(all,catalog).filter(n=>n.group).map(n=>n.code));
- const accounts=all.filter(a=>!groups.has(accountCode33(a))).sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
- const lists=[accounts,catalog.banks,catalog.methods], names=['ContasFinControl','BancosFinControl','FormasFinControl'];
+function templateFiles(catalog,rows=[]) {
+ const lists=choices(catalog), names=['ContasFinControl','BancosFinControl','FormasFinControl'];
  const col=n=>String.fromCharCode(65+n), cell=(ref,v,style=0)=>'<c r="'+ref+'" s="'+style+'" t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>';
  const listRows=Array.from({length:Math.max(1,...lists.map(x=>x.length))},(_,i)=>'<row r="'+(i+1)+'">'+lists.map((l,j)=>l[i]===undefined?'':cell(col(j)+(i+1),l[i])).join('')+'</row>').join('');
  const named=lists.map((l,i)=>'<definedName name="'+names[i]+'">Cadastros!$'+col(i)+'$1:$'+col(i)+'$'+Math.max(1,l.length)+'</definedName>').join('');
+ const filled=rows.map((row,j)=>{
+   const n=j+2;
+   return '<row r="'+n+'">'+row.map((v,i)=>{
+     if(!v)return '';
+     const ref=col(i)+n;
+     if(i===4){
+       try{return '<c r="'+ref+'" s="3"><v>'+(parseAmount(v)/100).toFixed(2)+'</v></c>'}catch{}
+     }
+     if(i===0){
+       try{return '<c r="'+ref+'" s="2"><v>'+(Date.parse(parseDate(v)+'T00:00:00Z')/86400000+25569)+'</v></c>'}catch{}
+     }
+     return cell(ref,v);
+   }).join('')+'</row>';
+ }).join('');
  const validation=(range,name,strict)=>'<dataValidation type="list" errorStyle="stop" allowBlank="1" showDropDown="0" showErrorMessage="'+(strict?'1':'0')+'" errorTitle="Seleção inválida" error="Selecione uma opção da lista." sqref="'+range+'"><formula1>'+name+'</formula1></dataValidation>';
- const val=[validation('B2:B1048576',names[0],true),'<dataValidation type="decimal" operator="greaterThan" allowBlank="1" showErrorMessage="1" errorStyle="stop" errorTitle="Valor inválido" error="Informe um valor positivo para receita ou despesa." sqref="E2:E1048576"><formula1>0</formula1></dataValidation>',...(catalog.banks.length?[validation('C2:C1048576',names[1],false)]:[]),...(catalog.methods.length?[validation('F2:F1048576',names[2],false)]:[])];
+ const val=[validation('B2:B1048576',names[0],true),'<dataValidation type="decimal" operator="greaterThan" allowBlank="1" showErrorMessage="1" errorStyle="stop" errorTitle="Valor inválido" error="Informe um valor positivo para receita ou despesa." sqref="E2:E1048576"><formula1>0</formula1></dataValidation>',validation('C2:C1048576',names[1],lists[1].length>0),validation('F2:F1048576',names[2],lists[2].length>0)];
  const types='http://schemas.openxmlformats.org/package/2006/content-types';
  const overrides={'/xl/workbook.xml':'sheet.main','/xl/worksheets/sheet1.xml':'worksheet','/xl/worksheets/sheet2.xml':'worksheet','/xl/styles.xml':'styles'};
  return {
@@ -213,15 +225,142 @@ function templateFiles(catalog) {
  'xl/workbook.xml':XML+'<workbook xmlns="'+NS+'" xmlns:r="'+REL+'"><bookViews><workbookView activeTab="0"/></bookViews><sheets><sheet name="Importação" sheetId="1" r:id="rId1"/><sheet name="Cadastros" sheetId="2" state="hidden" r:id="rId2"/></sheets><definedNames>'+named+'</definedNames></workbook>',
  'xl/_rels/workbook.xml.rels':XML+'<Relationships xmlns="'+PKG+'"><Relationship Id="rId1" Type="'+REL+'/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="'+REL+'/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="'+REL+'/styles" Target="styles.xml"/></Relationships>',
  'xl/styles.xml':XML+'<styleSheet xmlns="'+NS+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF163D63"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
- 'xl/worksheets/sheet1.xml':XML+'<worksheet xmlns="'+NS+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>'+[16,44,25,46,18,26,30].map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"'+(i===0?' style="2"':i===4?' style="3"':'')+'/>').join('')+'</cols><sheetData><row r="1" ht="24" customHeight="1">'+headers.map((h,i)=>cell(col(i)+'1',h,1)).join('')+'</row></sheetData><dataValidations count="'+val.length+'">'+val.join('')+'</dataValidations></worksheet>',
+ 'xl/worksheets/sheet1.xml':XML+'<worksheet xmlns="'+NS+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="B2" sqref="B2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>'+[16,44,25,46,18,26,30].map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"'+(i===0?' style="2"':i===4?' style="3"':'')+'/>').join('')+'</cols><sheetData><row r="1" ht="24" customHeight="1">'+headers.map((h,i)=>cell(col(i)+'1',h,1)).join('')+'</row>'+filled+'</sheetData><dataValidations count="'+val.length+'">'+val.join('')+'</dataValidations></worksheet>',
  'xl/worksheets/sheet2.xml':XML+'<worksheet xmlns="'+NS+'"><sheetData>'+listRows+'</sheetData></worksheet>'
  };
 }
-function template(format) {
- if(!active())return;
- if(format==='xlsx')download('Modelo_FinControl.xlsx',zipStore(templateFiles(state.catalog)),MIME);
- else download('Modelo_FinControl.csv','\ufeff'+headers.join(';')+'\r\n','text/csv;charset=utf-8');
+// Both the interactive CSV editor and every Excel download read the current catalog.
+function choices(catalog){
+ const sort=items=>[...new Set(items.filter(s=>s.trim()))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
+ const all=[...catalog.income,...catalog.expense];
+ const groups=new Set(hierarchy33(all,catalog).filter(n=>n.group).map(n=>n.code));
+ return [sort(all.filter(a=>!groups.has(accountCode33(a)))),sort(catalog.banks),sort(catalog.methods)];
 }
+function listInfo(){
+ const lists=choices(state.catalog);
+ const counts=lists.map((a,i)=>t(headers[[1,2,5][i]])+' ('+a.length+')').join(' · ');
+ const missing=lists.some(a=>!a.length)?'<p class="notice">'+t('Lista vazia? Adicione as opções em FinControl → Cadastros.')+'</p>':'';
+ return '<p class="muted">'+counts+'</p>'+missing;
+}
+function template(format,mode='actual'){
+ if(!active())return;
+ if(format==='editor')return editor(mode);
+ if(format==='xlsx')download('Modelo_FinControl.xlsx',zipStore(templateFiles(state.catalog)),MIME);
+ else if(format==='csv')download('Modelo_FinControl.csv','\ufeff'+headers.join(';')+'\r\n','text/csv;charset=utf-8');
+}
+function csvText(rows){
+ const encodeCell=(value,i)=>{
+   const s=String(value??'');
+   if(/^[\s\uFEFF]*[=+@-]/.test(s)){
+     if(i!==4)fail('Há texto que o Excel pode interpretar como fórmula. Use o arquivo Excel com listas.');
+     parseAmount(s);
+   }
+   return '"'+s.replace(/"/g,'""')+'"';
+ };
+ return '\ufeff'+[headers,...rows].map(row=>row.map(encodeCell).join(';')).join('\r\n')+'\r\n';
+}
+async function fileRecords(file,allowBlank=false){
+ if(file.size>5e6)fail('Selecione um arquivo de até 5 MB.');
+ if(/\.xlsx$/i.test(file.name))return xlsxRows(new Uint8Array(await file.arrayBuffer()));
+ if(/\.csv$/i.test(file.name)){
+   const raw=await textFile(file);
+   if(allowBlank&&raw.trim()===headers.join(';'))return [];
+   return csvRows(raw);
+ }
+ fail('Use um arquivo CSV ou Excel (.xlsx).');
+}
+function editor(mode){
+ draft=null;
+ const session=cloud, id=++requestId, size=10, blank=()=>headers.map(()=>'');
+ const live=()=>active()&&cloud===session&&id===requestId;
+ let rows=[blank()],start=0;
+ function show(){
+  if(!live())return;
+  draft=null;
+  const lists=choices(state.catalog), columns={1:lists[0],2:lists[1],5:lists[2]};
+  const fieldHtml=(value,i,r)=>{
+   const attrs=' data-row="'+r+'" data-col="'+i+'" aria-label="'+t(headers[i])+' '+(r+2)+'"';
+   const list=columns[i];
+   if(list){
+     const stale=value&&!list.includes(value);
+     const old=stale?'<option selected value="'+esc(value)+'">'+t('Revisar')+' · '+esc(value)+'</option>':'';
+     return '<select'+attrs+(stale?' aria-invalid="true"':'')+'><option value="">'+t(list.length?'Selecione':'Sem cadastro')+'</option>'+old+opt(list,value)+'</select>';
+   }
+   return '<input'+attrs+' value="'+esc(value)+'"'+(i===0?' placeholder="DD/MM/AAAA"':i===4?' inputmode="decimal" placeholder="0,00"':'')+'>';
+  };
+  const end=Math.min(rows.length,start+size);
+  const body=rows.slice(start,end).map((row,j)=>{
+   const r=start+j;
+   return '<tr>'+row.map((v,i)=>'<td data-label="'+t(headers[i])+'">'+fieldHtml(v,i,r)+'</td>').join('')+
+   '<td><button type="button" class="danger small" data-remove="'+r+'" aria-label="'+t('Excluir linha')+' '+(r+2)+'">'+t('Excluir')+'</button></td></tr>';
+  });
+  const btn=(key,label,extra='')=>'<button type="button" id="fc471'+key+'" '+extra+'>'+t(label)+'</button>';
+  openModal(t('Preencher CSV com listas'),'<div id="fcSheet471"><div class="formgrid"><div><label for="fc471Mode">'+t('Destino da importação')+'</label><select id="fc471Mode">'+Object.entries(modes).map(([k,v])=>'<option value="'+k+'" '+(k===mode?'selected':'')+'>'+t(v)+'</option>').join('')+'</select></div>'+
+    '<div><label for="fc471File">'+t('Abrir CSV ou Excel para editar')+'</label><input id="fc471File" type="file" accept=".csv,.xlsx"></div></div>'+
+    listInfo()+table([...headers.map(t),''],body)+
+    '<div class="actions">'+btn('Add','Adicionar linha')+(rows.length>size?btn('Prev','Anterior',start?'':'disabled')+'<span>'+(start+1)+'–'+end+' / '+rows.length+'</span>'+btn('Next','Próxima',end<rows.length?'':'disabled'):'')+'</div>'+
+    '<p class="muted">'+t('O Excel mantém as listas. O CSV salva apenas os valores escolhidos.')+'</p>'+
+    '<p id="fc471Error" class="notice" role="alert" hidden></p><div class="actions">'+btn('Xlsx','Baixar Excel com listas')+btn('Csv','Baixar CSV')+btn('Preview','Conferir importação','class="primary"')+'</div></div>');
+  const error=message=>{const p=el('fc471Error');p.hidden=false;p.textContent=vcT79(message)};
+  const sheet=el('fcSheet471');
+  function edit(e){
+   const {row,col}=e.target.dataset;
+   if(row===undefined||!live())return;
+   rows[row][col]=e.target.value;
+   e.target.removeAttribute('aria-invalid');
+  }
+  sheet.oninput=sheet.onchange=edit;
+  el('fc471Mode').onchange=e=>{mode=e.target.value};
+  el('fc471Add').onclick=()=>{start=Math.floor(rows.length/size)*size;rows.push(blank());show();el('fcSheet471').querySelector('input[data-row="'+(rows.length-1)+'"]').focus()};
+  if(rows.length>size){
+   el('fc471Prev').onclick=()=>{start-=size;show()};
+   el('fc471Next').onclick=()=>{start+=size;show()};
+  }
+  sheet.onclick=e=>{
+   const index=e.target.dataset.remove;
+   if(index===undefined)return;
+   rows.splice(Number(index),1);
+   if(!rows.length)rows.push(blank());
+   if(start>=rows.length)start=Math.max(0,start-size);
+   show();
+  };
+  el('fc471File').onchange=async e=>{
+   const input=e.target,file=input.files[0];
+   if(!file)return;
+   input.disabled=true;
+   try{
+    const records=await fileRecords(file,true);
+    if(!live()||!input.isConnected||!el('modal').open)return;
+    if(!records.length&&rows.some(r=>r.some(Boolean)))fail('O arquivo não possui dados.');
+    if(rows.some(r=>r.some(Boolean))&&!confirm(vcT79('Substituir as linhas em edição pelo arquivo selecionado?')))return;
+    rows=records.length?records.map(r=>r.cells):[blank()];start=0;show();
+   }catch(err){if(live()&&input.isConnected)error(err.message)}
+   finally{input.value='';input.disabled=false}
+  };
+  function finish(action){
+   if(!live())return;
+   try{
+    const records=rows.map((cells,i)=>({line:i+2,cells})).filter(r=>r.cells.some(v=>v.trim()));
+    const filled=records.map(r=>r.cells);
+    if(action==='xlsx')return download('FinControl_com_listas.xlsx',zipStore(templateFiles(state.catalog,filled)),MIME);
+    if(action==='csv')return download('FinControl.csv',csvText(filled),'text/csv;charset=utf-8');
+    const current=choices(state.catalog);
+    for(const {line,cells} of records)for(const [j,i] of [1,2,5].entries()){
+      if(cells[i]&&!current[j].includes(cells[i])){
+       start=Math.floor((line-2)/size)*size;show();
+       fail(vcT79('Revisar')+' · '+vcT79(headers[i])+' — '+cells[i],line);
+      }
+    }
+    preview(records,mode,session,show);
+   }catch(err){error(err.message)}
+  }
+  el('fc471Xlsx').onclick=()=>finish('xlsx');
+  el('fc471Csv').onclick=()=>finish('csv');
+  el('fc471Preview').onclick=()=>finish('preview');
+ }
+ show();
+}
+
 // Parse .xlsx files locally using the ZIP directory and browser's native deflate decoder.
 // Bound expanded data, reject encrypted entries and never evaluate formulas.
 async function zipReader(bytes) {
@@ -312,16 +451,22 @@ async function xlsxRows(bytes) {
 let draft=null, requestId=0;
 const oldLock=lock37;
 lock37=function(){draft=null;requestId++;return oldLock()};
-function buttons(){
- return '<button type="button" onclick="VCFinanceImport44.template(\'xlsx\')">'+t('Modelo Excel com listas')+'</button> <button type="button" onclick="VCFinanceImport44.template(\'csv\')">'+t('Modelo CSV')+'</button>';
+function buttons(mode){
+ const target=mode?"'"+mode+"'":"el('fcImportMode44').value";
+ return `<button type="button" onclick="VCFinanceImport44.template('editor',${target})">${t('Preencher CSV com listas')}</button>
+ <button type="button" onclick="VCFinanceImport44.template('xlsx')">${t('Baixar Excel com listas')}</button>
+ <button type="button" class="small" onclick="VCFinanceImport44.template('csv')">${t('CSV vazio sem listas')}</button>`;
+}
+function tips(){
+ return listInfo()+'<p class="muted">'+t('As listas usam os cadastros atuais. Para atualizar um arquivo antigo, abra-o no editor e baixe uma nova cópia em Excel.')+'</p>';
 }
 function controls(mode) {
- return panel(t('Importação unificada'),'<div class="actions"><button type="button" class="primary" onclick="VCFinanceImport44.open(\''+mode+'\')">'+t('Importar arquivo')+'</button> '+buttons()+'</div><p class="muted">'+t('Use o mesmo arquivo de sete colunas no Orçamento, Forecast ou Realizado. O Excel inclui listas suspensas atualizadas com as contas cadastradas.')+'</p>');
+ return panel(t('Inserir dados'),`<div class="actions"><button type="button" class="primary" onclick="VCFinanceImport44.manual('${mode}')">${t('Novo lançamento')}</button><button type="button" onclick="VCFinanceImport44.open('${mode}')">${t('Importar arquivo')}</button>${buttons(mode)}</div>`+tips());
 }
 function open(mode) {
  if(!active())return;
  draft=null;requestId++;
- openModal(t('Importação unificada'),'<div class="formgrid"><div><label for="fcImportMode44">'+t('Destino da importação')+'</label><select id="fcImportMode44">'+Object.entries(modes).map(([k,v])=>'<option value="'+k+'" '+(k===mode?'selected':'')+'>'+t(v)+'</option>').join('')+'</select></div><div><label for="fcImportFile44">'+t('Arquivo CSV ou Excel (.xlsx)')+'</label><input id="fcImportFile44" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onchange="VCFinanceImport44.read(this.files[0],el(\'fcImportMode44\').value,this)"></div></div><div class="actions">'+buttons()+'</div><p>'+t('Preencha as sete colunas na ordem do modelo. Digite receitas e despesas com valor positivo; a conta financeira determina a natureza. Despesas negativas de arquivos antigos são convertidas para valor positivo. Um erro em qualquer linha bloqueia o arquivo inteiro.')+'</p><p class="muted">'+t('O orçamento e o forecast somam as linhas do arquivo por mês, conta e banco, substituindo somente a meta selecionada. O realizado confirma movimentos classificados por data efetiva. Banco obrigatório em todas as importações. Descrição obrigatória no realizado; forma de pagamento e cliente/fornecedor opcionais.')+'</p>');
+ openModal(t('Importação unificada'),'<div class="formgrid"><div><label for="fcImportMode44">'+t('Destino da importação')+'</label><select id="fcImportMode44">'+Object.entries(modes).map(([k,v])=>'<option value="'+k+'" '+(k===mode?'selected':'')+'>'+t(v)+'</option>').join('')+'</select></div><div><label for="fcImportFile44">'+t('Arquivo CSV ou Excel (.xlsx)')+'</label><input id="fcImportFile44" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onchange="VCFinanceImport44.read(this.files[0],el(\'fcImportMode44\').value,this)"></div></div><div class="actions">'+buttons()+'</div>'+tips()+'<p>'+t('Preencha as sete colunas na ordem do modelo. Digite receitas e despesas com valor positivo; a conta financeira determina a natureza. Despesas negativas de arquivos antigos são convertidas para valor positivo. Um erro em qualquer linha bloqueia o arquivo inteiro.')+'</p><p class="muted">'+t('O orçamento e o forecast somam as linhas do arquivo por mês, conta e banco, substituindo somente a meta selecionada. O realizado confirma movimentos classificados por data efetiva. Banco obrigatório em todas as importações. Descrição obrigatória no realizado; forma de pagamento e cliente/fornecedor opcionais.')+'</p>');
 }
 function rowHtml(r,withResult=false) {
  return '<tr><td>'+esc(fmt(r.date))+'</td><td>'+esc(r.category)+'</td><td>'+bankText(r.bank)+'</td><td>'+esc(r.description)+'</td><td class="num '+(r.direction==='in'?'positive':'negative')+'">'+money(r.amount)+'</td><td>'+esc(r.method)+'</td><td>'+esc(r.party)+'</td>'+(withResult?'<td>'+t(r.result)+'</td>':'')+'</tr>';
@@ -333,24 +478,29 @@ async function read(file,mode,input=null) {
  if(!file||!active())return;
  const session=cloud,id=++requestId;draft=null;
  try {
-  if(file.size>5e6)fail('Selecione um arquivo de até 5 MB.');
-  const records=/\.xlsx$/i.test(file.name)?await xlsxRows(new Uint8Array(await file.arrayBuffer())):/\.csv$/i.test(file.name)?csvRows(await textFile(file)):fail('Use um arquivo CSV ou Excel (.xlsx).');
+  const records=await fileRecords(file);
   if(cloud!==session||!active()||id!==requestId||input&&!input.isConnected)return;
-  const result=build(state,records,mode),base=stable37(state);
-  draft={result,base,session,mode};
-  const newBanks=result.next.catalog.banks.filter(x=>!state.catalog.banks.includes(x));
-  let info=mode==='actual'
-   ? '<p>'+result.added+' '+t('novos movimentos')+' · '+result.classified+' '+t('classificados ou vinculados')+' · '+result.reused+' '+t('já registrados')+'.</p><p class="muted">'+t('Movimentos iguais são conferidos pela data, banco, valor e descrição. Arquivos parciais com movimentos idênticos podem exigir conciliação manual.')+'</p>'
-   : '<p>'+result.groups.length+' '+t('metas mensais consolidadas')+'. '+t('Somente o destino selecionado será atualizado nas contas, meses e bancos exibidos.')+'</p>'+table(['Mês','Conta','Banco',t(modes[mode])],result.groups.map(g=>'<tr><td>'+esc(g.month)+'</td><td>'+esc(g.category)+'</td><td>'+bankText(g.bank)+'</td><td>'+money(g[mode])+'</td></tr>'));
-  if(newBanks.length)info+='<p>'+t('Novos bancos serão cadastrados')+' · '+newBanks.map(esc).join(', ')+'</p>';
-  const total=result.rows.reduce((n,r)=>n+signed(r),0);
-  openModal(t('Conferir importação')+' · '+t(modes[mode]),'<p><strong>'+result.rows.length+' '+t('linhas válidas')+' · '+t('Resultado líquido')+': '+money(total)+'</strong></p>'+info+rowTable(result.rows,mode==='actual')+'<div class="bottom"><button type="button" onclick="VCFinanceImport44.open(\''+mode+'\')">'+t('Voltar')+'</button><button type="button" class="primary" onclick="VCFinanceImport44.apply()">'+t('Confirmar importação')+'</button></div>');
+  preview(records,mode,session);
  }catch(e){
   if(cloud===session&&active()&&id===requestId&&(!input||input.isConnected)) {
    if(input)input.value='';
    openModal(t('Importação bloqueada'),'<p class="notice">'+esc(vcT79(e.message))+'</p><p>'+t('Nenhuma linha foi importada. Corrija o arquivo e tente novamente.')+'</p><div class="bottom"><button type="button" onclick="VCFinanceImport44.open(\''+mode+'\')">'+t('Voltar')+'</button></div>');
   }
  }
+}
+function preview(records,mode,session,back=()=>open(mode)){
+  const result=build(state,records,mode),base=stable37(state);
+  draft={result,base,session,mode};
+  const newBanks=result.next.catalog.banks.filter(x=>!state.catalog.banks.includes(x));
+  const newMethods=result.next.catalog.methods.filter(x=>!state.catalog.methods.includes(x));
+  let info=mode==='actual'
+   ? '<p>'+result.added+' '+t('novos movimentos')+' · '+result.classified+' '+t('classificados ou vinculados')+' · '+result.reused+' '+t('já registrados')+'.</p><p class="muted">'+t('Movimentos iguais são conferidos pela data, banco, valor e descrição. Arquivos parciais com movimentos idênticos podem exigir conciliação manual.')+'</p>'
+   : '<p>'+result.groups.length+' '+t('metas mensais consolidadas')+'. '+t('Somente o destino selecionado será atualizado nas contas, meses e bancos exibidos.')+'</p>'+table(['Mês','Conta','Banco',t(modes[mode])],result.groups.map(g=>'<tr><td>'+esc(g.month)+'</td><td>'+esc(g.category)+'</td><td>'+bankText(g.bank)+'</td><td>'+money(g[mode])+'</td></tr>'));
+  if(newBanks.length)info+='<p>'+t('Novos bancos serão cadastrados')+' · '+newBanks.map(esc).join(', ')+'</p>';
+  if(newMethods.length)info+='<p>'+t('Novas formas de pagamento serão cadastradas')+' · '+newMethods.map(esc).join(', ')+'</p>';
+  const total=result.rows.reduce((n,r)=>n+signed(r),0);
+  openModal(t('Conferir importação')+' · '+t(modes[mode]),'<p><strong>'+result.rows.length+' '+t('linhas válidas')+' · '+t('Resultado líquido')+': '+money(total)+'</strong></p>'+info+rowTable(result.rows,mode==='actual')+'<div class="bottom"><button type="button" id="fcBack471">'+t('Voltar')+'</button><button type="button" class="primary" onclick="VCFinanceImport44.apply()">'+t('Confirmar importação')+'</button></div>');
+  el('fcBack471').onclick=back;
 }
 function apply() {
  const d=draft;
@@ -376,7 +526,20 @@ Object.assign(vcLangDict79,{
  [note]:['FinControl: unified budget, forecast and actuals import in CSV or Excel, with seven columns, chart of accounts dropdown, sign validation, review and retained details.','FinControl: importación unificada de presupuesto, forecast y realizado en CSV o Excel, con siete columnas, lista desplegable de cuentas, validación de signos, revisión y conservación de detalles.'],
  'Importação unificada':['Unified import','Importación unificada'],
  'Importar arquivo':['Import file','Importar archivo'],
- 'Modelo Excel com listas':['Excel template with dropdowns','Plantilla Excel con listas'],
+ 'Novas formas de pagamento serão cadastradas':['New payment methods will be added','Se registrarán nuevos métodos de pago'],
+ 'Preencher CSV com listas':['Fill in CSV with dropdowns','Rellenar CSV con listas'],
+ 'Baixar Excel com listas':['Download Excel with dropdowns','Descargar Excel con listas'],
+ 'CSV vazio sem listas':['Blank CSV without dropdowns','CSV vacío sin listas'],
+ 'Baixar CSV':['Download CSV','Descargar CSV'],
+ 'Sem cadastro':['No entries','Sin registros'],
+ 'Revisar':['Review','Revisar'],
+ 'Excluir linha':['Delete row','Eliminar fila'],
+ 'Adicionar linha':['Add row','Agregar fila'],
+ 'Abrir CSV ou Excel para editar':['Open CSV or Excel for editing','Abrir CSV o Excel para editar'],
+ 'Lista vazia? Adicione as opções em FinControl → Cadastros.':['Empty list? Add options in FinControl → Catalogs.','¿Lista vacía? Agrega opciones en FinControl → Registros.'],
+ 'As listas usam os cadastros atuais. Para atualizar um arquivo antigo, abra-o no editor e baixe uma nova cópia em Excel.':['Lists use the latest entries. To update an old file, open it in the editor and download a new Excel copy.','Las listas usan los registros actuales. Para actualizar un archivo anterior, ábrelo en el editor y descarga una nueva copia en Excel.'],
+ 'Substituir as linhas em edição pelo arquivo selecionado?':['Replace the current rows with the selected file?','¿Sustituir las filas actuales por el archivo seleccionado?'],
+ 'O Excel mantém as listas. O CSV salva apenas os valores escolhidos.':['Excel keeps dropdowns. CSV only saves selected values.','Excel conserva las listas. CSV solo guarda los valores elegidos.'],
  'Classificação do item':['Item classification','Clasificación del elemento'],
  'Forma de pagamento':['Payment method','Forma de pago'],
  'Cliente/Fornecedor':['Customer/Supplier','Cliente/Proveedor'],
@@ -440,8 +603,7 @@ function buildManual(base,input,mode) {
 function manual(mode='actual') {
  if(!active())return;
  draft=null;requestId++;
- const all=[...state.catalog.income,...state.catalog.expense], groups=new Set(hierarchy33(all).filter(n=>n.group).map(n=>n.code));
- const cats=all.filter(a=>!groups.has(accountCode33(a))).sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
+ const [cats]=choices(state.catalog);
  const start=mode==='actual'?today():(year+'-'+(month==='00'?(year===today().slice(0,4)?today().slice(5,7):'01'):month)+'-01');
  const date=mode==='actual'||start<today()?today():start;
  openModal(t('Novo lançamento'),`<form id="fcManual442"><div class="formgrid">
