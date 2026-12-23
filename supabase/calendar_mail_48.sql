@@ -1,7 +1,17 @@
 create schema vc_mail;
 revoke all on schema vc_mail from public,anon,authenticated;
 create extension if not exists pg_cron;
-create extension http with schema vc_mail;
+create extension http with schema extensions;
+-- Supabase installs http in extensions. Only the private scheduler needs access.
+do $$
+declare f record;
+begin
+ for f in select p.oid::regprocedure as signature from pg_proc p
+ join pg_depend d on d.objid=p.oid and d.classid='pg_proc'::regclass and d.deptype='e'
+ join pg_extension x on x.oid=d.refobjid and x.extname='http'
+ loop execute format('revoke execute on function %s from public,anon,authenticated',f.signature); end loop;
+end $$;
+
 create table vc_mail.preferences(
  owner uuid primary key references auth.users(id) on delete cascade,
  enabled boolean not null default true,
@@ -83,12 +93,12 @@ begin
   if r.starts<=clock_timestamp() then continue;end if;
   if exists(select from vc_mail.attempts a where a.owner=r.owner and a.token=r.token and a.tried=now()) then continue;end if;
   begin
-   select status into rc from vc_mail.http(('POST','https://api.resend.com/emails',
-    array[vc_mail.http_header('Authorization','Bearer '||api_key),vc_mail.http_header('Idempotency-Key','vc-'||r.token)],
+   select status into rc from extensions.http(('POST','https://api.resend.com/emails',
+    array[extensions.http_header('Authorization','Bearer '||api_key),extensions.http_header('Idempotency-Key','vc-'||r.token)],
     'application/json',jsonb_build_object('from',sender,'to',jsonb_build_array(r.email),'subject','VitaControl | Lembrete de compromisso',
      'text',r.title||chr(10)||to_char(r.starts at time zone r.zone,'DD/MM/YYYY')||' · '||
       case when r.all_day then 'Dia inteiro' else to_char(r.starts at time zone r.zone,'HH24:MI') end||
-      ' ('||r.zone||')'||chr(10)||chr(10)||'Abrir VitaControl: https://heracliomma.github.io/Fincontrol/')::text)::vc_mail.http_request);
+      ' ('||r.zone||')'||chr(10)||chr(10)||'Abrir VitaControl: https://heracliomma.github.io/Fincontrol/')::text)::extensions.http_request);
   exception when others then rc:=0;end;
   insert into vc_mail.attempts(owner,token,status) values(r.owner,r.token,coalesce(rc,0))
   on conflict(owner,token) do update set tried=now(),status=excluded.status,tries=vc_mail.attempts.tries+1;
