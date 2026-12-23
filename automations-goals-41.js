@@ -58,7 +58,7 @@ function execute(rule,e,preview=false){
  }
  if(rule.action==='Criar lembrete'){
   if(life40().events.some(r=>r.id===id))return ['Ignorada','Lembrete já existente.'];
-  if(vcBusyAt94(vcBusyIndex94(),date).length)return ['Erro','Data ocupada no calendário.'];
+  if(vcBusyAt94(vcBusyIndex94('Outros'),date).length)return ['Erro','Data ocupada no calendário.'];
   const reminder=vcReminderBuild88({date,title,category:'Outros',details:'Automação: '+rule.name,allDay:true},id);
   if(!preview)lifeWrite40().events.push(reminder);
   return ['Executada','Lembrete: '+title+' · '+date];
