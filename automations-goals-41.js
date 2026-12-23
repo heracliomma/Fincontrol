@@ -31,7 +31,7 @@ function collect(before,after){
  fresh(arr(before,'habitChecks'),arr(after,'habitChecks'),r=>add('Hábito concluído',r,1,r.date,row('habits',r.habit)?.name||'Hábito'));
  fresh(before?.life?.events||[],after?.life?.events||[],r=>{if(!r.reminder88)add('Compromisso criado',r,1,r.date)});
  const old=new Map(arr(before,'tasks').map(r=>[r.id,r.status]));
- for(const r of arr(after,'tasks'))if(r.status==='Concluído'&&old.get(r.id)!=='Concluído')add('Tarefa concluída',r,1,today());
+ for(const r of arr(after,'tasks'))if(r.status==='Concluído'&&old.get(r.id)!=='Concluído')add('Tarefa concluída',r,1,r.completed474?.slice(0,10)||today());
  return out;
 }
 function dueEvents(rule){
@@ -166,7 +166,7 @@ function measure(g){
   for(const s of fit53().sessions)if(s.habit96===c.habit&&within(s.date))dates.add(s.date);
   value=dates.size;unit='dias';break;
  }
- case 'Tarefas concluídas da meta':value=rows('tasks').filter(s=>s.goal===g.id&&s.status==='Concluído'&&within(s.updated.slice(0,10))).length;unit='tarefas';break;
+ case 'Tarefas concluídas da meta':value=rows('tasks').filter(s=>s.goal===g.id&&s.status==='Concluído'&&within((s.completed474||s.updated).slice(0,10))).length;unit='tarefas';break;
  case 'Valor acumulado em meta financeira':{const f=row('financeGoals',c.finance);available=!!f;value=Number(f?.current||0);unit='R$';break}
  case 'Certificações obtidas':value=rows('certs').filter(s=>within(s.date)).length;unit='certificações';break;
  case 'Etapas concluídas':value=rows('milestones').filter(s=>s.goal===g.id&&s.status==='Concluído'&&within(s.updated.slice(0,10))).length;unit='etapas';break;
